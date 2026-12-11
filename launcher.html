@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Connecting to Radar...</title>
+    <style>
+        body { 
+            background: #050a0f; color: #00ffcc; font-family: 'Share Tech Mono', monospace; 
+            display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; text-align: center; 
+        }
+        .loader { 
+            border: 4px solid #1a334d; border-top: 4px solid #00ffcc; border-radius: 50%; 
+            width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 0 auto 20px; 
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        h2 { letter-spacing: 2px; }
+    </style>
+</head>
+<body>
+    <div>
+        <div class="loader"></div>
+        <h2 id="status">MENCARI SINYAL RADAR...</h2>
+        <p style="color:#5a7a90; font-size:12px;">Menghubungkan ke Server Lokal atau Online</p>
+    </div>
+
+    <script>
+        // --- PENGATURAN URL ---
+        const LOCAL_URL = 'http://localhost:8080/radar.html';
+        // PENTING: Ganti URL di bawah ini dengan link GitHub dcs.html Anda
+        const ONLINE_URL = 'https://pangkep.fidi-scie.id/dcs.html'; 
+
+        async function checkConnection() {
+            try {
+                // Kita coba "ketuk" pintu server lokal (ambil file JSON kecil)
+                const controller = new AbortController();
+                const timeoutId = setTimeout(() => controller.abort(), 2000); // Tunggu maksimal 2 detik
+
+                await fetch('http://localhost:8080/wifi_targets.json', { 
+                    signal: controller.signal,
+                    mode: 'no-cors' // Abaikan aturan CORS, kita hanya peduli "Apakah server merespons?"
+                });
+                
+                clearTimeout(timeoutId);
+                
+                // Jika sampai di sini, Termux MENYALA
+                document.getElementById('status').innerText = "LOCAL SERVER DITEMUKAN! MEMBUKA...";
+                setTimeout(() => window.location.href = LOCAL_URL, 500);
+                
+            } catch (error) {
+                // Jika error / timeout, Termux MATI
+                document.getElementById('status').innerText = "LOCAL MATI. MEMBUKA ONLINE...";
+                setTimeout(() => window.location.href = ONLINE_URL, 1000);
+            }
+        }
+
+        // Jalankan pengecekan saat halaman dimuat
+        window.onload = checkConnection;
+    </script>
+</body>
+</html>
