@@ -53,6 +53,7 @@
   .btn-scan.scanning { background: var(--warn); color: var(--bg); animation: pulseScan 1s infinite; }
   @keyframes pulseScan { 0% { opacity: 0.7; } 50% { opacity: 1; } 100% { opacity: 0.7; } }
 
+  /* RADAR VIEW */
   .radar-view { position: absolute; width: 100%; height: 100%; background: radial-gradient(circle, #0a1520 0%, #050a0f 100%); background-image: linear-gradient(var(--secondary) 1px, transparent 1px), linear-gradient(90deg, var(--secondary) 1px, transparent 1px); background-size: 40px 40px; transition: opacity 0.3s; }
   .radar-sweep { position: absolute; top: 50%; left: 50%; width: 200%; height: 200%; background: conic-gradient(from 0deg, transparent 0deg, transparent 320deg, rgba(0, 255, 204, 0.15) 360deg); transform-origin: 0 0; transform: translate(-50%, -50%); animation: sweep 4s linear infinite; border-radius: 50%; }
   @keyframes sweep { to { transform: translate(-50%, -50%) rotate(360deg); } }
@@ -69,6 +70,7 @@
   .target-info-panel .info-row { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; color: #fff; }
   .target-info-panel .info-row span:first-child { color: var(--text-muted); }
 
+  /* CAMERA VIEW */
   .camera-view { position: absolute; width: 100%; height: 100%; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 10; overflow: hidden; cursor: crosshair; }
   .camera-view.active { opacity: 1; pointer-events: auto; }
   .camera-feed { width: 100%; height: 100%; object-fit: cover; filter: grayscale(100%) sepia(100%) hue-rotate(70deg) contrast(150%) brightness(1.2); pointer-events: none; }
@@ -86,6 +88,7 @@
   .hud-bl { bottom: 20px; left: 20px; } .hud-br { bottom: 20px; right: 20px; text-align: right; }
   .aim-data { font-size: 14px; color: var(--warn); line-height: 1.4; margin-bottom: 5px; }
 
+  /* BOTTOM PANEL */
   .bottom-panel { grid-column: span 3; grid-row: 3; }
   .log-container { overflow-y: auto; font-size: 12px; line-height: 1.5; }
   .log-container::-webkit-scrollbar { width: 5px; }
@@ -118,6 +121,7 @@
     </div>
   </header>
 
+  <!-- PANEL KIRI: HALE DRONE -->
   <div class="panel left-panel">
     <h2>HALE // RQ-4A <span style="color:var(--text-muted)">[ALPHA-1]</span></h2>
     <div class="sub-h2">FLIGHT TELEMETRY</div>
@@ -138,6 +142,7 @@
     </div>
   </div>
 
+  <!-- PANEL TENGAH: RADAR & KAMERA -->
   <div class="panel center-panel">
     <div class="view-toggles">
       <button class="btn-toggle active" id="btnRadar">RADAR</button>
@@ -182,6 +187,7 @@
     </div>
   </div>
 
+  <!-- PANEL KANAN: UCAV DRONE -->
   <div class="panel right-panel">
     <h2>UCAV // MQ-9 <span style="color:var(--warn)">[BRAVO-2]</span></h2>
     <div class="sub-h2">FLIGHT TELEMETRY</div>
@@ -195,6 +201,7 @@
     <div class="data-row" style="margin-top:10px;"><span>WEAPON STATE</span> <span class="data-val" id="weaponState" style="color:var(--primary)">SAFE</span></div>
   </div>
 
+  <!-- PANEL BAWAH: LOG -->
   <div class="panel bottom-panel">
     <h2>SYSTEM EVENT LOG</h2>
     <div class="log-container" id="log-container">
@@ -224,7 +231,7 @@
     document.getElementById('combat-spd').textContent = Math.floor(240 + (Math.random() * 15 - 7.5)) + ' KT';
   }, 1000);
 
-  // --- 3. MATEMATIKA GEOLOKASI ---
+  // --- 3. MATEMATIKA GEOLOKASI (HAVERSINE & BEARING) ---
   const deg2rad = (deg) => deg * (Math.PI / 180);
   const rad2deg = (rad) => rad * (180 / Math.PI);
   function getDistanceMeters(lat1, lon1, lat2, lon2) {
@@ -267,10 +274,13 @@
           isScanning = false; btnScan.classList.remove('scanning'); btnScan.textContent = 'INIT REAL SCAN';
         },
         (error) => {
-          addLog("ERR: GPS PERMISSION DENIED OR TIMEOUT.", "crit");
+          let msg = "GPS ERROR.";
+          if(error.code === 1) msg = "ERR: GPS BLOCKED. ALLOW LOCATION IN BROWSER SETTINGS.";
+          if(error.code === 3) msg = "ERR: GPS TIMEOUT. MOVE TO OPEN AREA.";
+          addLog(msg, "crit");
           isScanning = false; btnScan.classList.remove('scanning'); btnScan.textContent = 'INIT REAL SCAN';
         },
-        { enableHighAccuracy: true, timeout: 10000 }
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
       );
     } else {
       addLog("ERR: GPS NOT SUPPORTED.", "crit"); isScanning = false;
@@ -282,4 +292,191 @@
       const res = await fetch(`https://opensky-network.org/api/states/all?lamin=${lat - 0.5}&lomin=${lon - 0.5}&lamax=${lat + 0.5}&lomax=${lon + 0.5}`);
       const data = await res.json();
       if (data && data.states && data.states.length > 0) {
-        data.stat
+        data.states.slice(0, 5).forEach(state => {
+          const tLat = state[6]; const tLon = state[5]; const tAlt = state[13] || state[7] || 0;
+          if (tLat && tLon) createTargetBlip(tLat, tLon, tAlt, state[1] ? state[1].trim() : "UNKNOWN", "AIRBORNE (REAL)");
+        });
+        addLog(`OPEN-SKY UPLINK: ${data.states.length} AIRCRAFT DETECTED.`, "info");
+      } else { addLog("OPEN-SKY UPLINK: NO AIRCRAFT IN 100KM RADIUS.", "warn"); }
+    } catch (e) { addLog("WARN: SATCOM UPLINK FAILED.", "warn"); }
+  }
+
+  function generateGroundTargets(lat, lon) {
+    const targets = [
+      { name: "BTS-TELKOMSEL", dist: 1500, bearing: 45, alt: 30 },
+      { name: "WIFI-AP-CAFE", dist: 450, bearing: 120, alt: 5 },
+      { name: "UCAV-BRAVO2 (SIM)", dist: 8000, bearing: 210, alt: 2000 },
+      { name: "RADAR-TOWER-X", dist: 3500, bearing: 300, alt: 50 }
+    ];
+    targets.forEach(t => {
+      const R = 6371000; const brng = deg2rad(t.bearing); const lat1 = deg2rad(lat); const lon1 = deg2rad(lon);
+      const lat2 = Math.asin(Math.sin(lat1)*Math.cos(t.dist/R) + Math.cos(lat1)*Math.sin(t.dist/R)*Math.cos(brng));
+      const lon2 = lon1 + Math.atan2(Math.sin(brng)*Math.sin(t.dist/R)*Math.cos(lat1), Math.cos(t.dist/R)-Math.sin(lat1)*Math.sin(lat2));
+      createTargetBlip(rad2deg(lat2), rad2deg(lon2), t.alt, t.name, "GROUND TARGET");
+    });
+  }
+
+  function createTargetBlip(tLat, tLon, tAlt, name, type) {
+    const rect = radarView.getBoundingClientRect(); const centerX = rect.width / 2; const centerY = rect.height / 2;
+    const maxRadiusPx = Math.min(centerX, centerY) * 0.9; 
+    const distanceM = getDistanceMeters(userLat, userLon, tLat, tLon); const bearing = getBearing(userLat, userLon, tLat, tLon);
+    let distancePx = (distanceM / MAX_RADAR_RANGE_M) * maxRadiusPx;
+    if (distancePx > maxRadiusPx) return; 
+
+    const angleRad = deg2rad(bearing);
+    const x = centerX + (distancePx * Math.sin(angleRad));
+    const y = centerY - (distancePx * Math.cos(angleRad)); 
+    const relX = distanceM * Math.sin(angleRad); const relY = distanceM * Math.cos(angleRad); const relZ = tAlt - userAlt;
+
+    const blip = document.createElement('div'); blip.className = 'target-blip';
+    blip.style.left = x + 'px'; blip.style.top = y + 'px';
+    if (type === "AIRBORNE (REAL)") blip.style.background = "var(--crit)";
+    if (type === "GROUND TARGET") blip.style.background = "var(--primary)";
+
+    const label = document.createElement('div'); label.className = 'blip-label'; label.textContent = name; blip.appendChild(label);
+
+    blip.addEventListener('click', (e) => {
+      e.stopPropagation(); targetInfo.classList.add('active');
+      document.getElementById('t-name').textContent = name; document.getElementById('t-type').textContent = type;
+      document.getElementById('t-alt').textContent = Math.round(tAlt) + ' m';
+      document.getElementById('t-dist').textContent = distanceM > 1000 ? (distanceM/1000).toFixed(2) + ' km' : Math.round(distanceM) + ' meter';
+      const strX = (relX >= 0 ? '+' : '') + Math.round(relX) + 'm (E/W)'; const strY = (relY >= 0 ? '+' : '') + Math.round(relY) + 'm (N/S)';
+      document.getElementById('t-pos').textContent = `${strX}, ${strY}`;
+      document.getElementById('t-z').textContent = (relZ > 0 ? '+' : '') + Math.round(relZ) + ' meter';
+      document.getElementById('t-az').textContent = bearing.toFixed(1) + '°';
+      addLog(`TARGET ACQUIRED: ${name}. DIST: ${(distanceM/1000).toFixed(2)}km`, "warn");
+    });
+    targetsContainer.appendChild(blip);
+  }
+  document.getElementById('closeTargetInfo').addEventListener('click', () => { targetInfo.classList.remove('active'); });
+
+  // --- 5. KAMERA & SENSOR OPTICS (ERROR HANDLING) ---
+  const btnRadar = document.getElementById('btnRadar');
+  const btnOptics = document.getElementById('btnOptics');
+  const btnRecord = document.getElementById('btnRecord');
+  const btnLock = document.getElementById('btnLock');
+  const btnFire = document.getElementById('btnFire');
+  const cameraView = document.getElementById('cameraView');
+  const videoFeed = document.getElementById('videoFeed');
+  const reticle = document.getElementById('reticle');
+  const lockStatus = document.getElementById('lockStatus');
+  const weaponState = document.getElementById('weaponState');
+  let stream = null, isLocked = false, torchOn = false;
+
+  btnOptics.addEventListener('click', async () => {
+    if (cameraView.classList.contains('active')) {
+      if (stream) { if (torchOn) toggleTorch(false); stream.getTracks().forEach(track => track.stop()); }
+      cameraView.classList.remove('active'); radarView.style.opacity = '1';
+      btnOptics.textContent = 'ACTIVATE OPTICS'; btnOptics.classList.remove('active'); btnRadar.classList.add('active');
+      btnRecord.style.display = 'none'; btnLock.style.display = 'none'; btnFire.style.display = 'none'; btnScan.style.display = 'block';
+      reticle.style.opacity = '0'; if (isLocked) btnLock.click(); 
+      addLog("OPTICS DISCONNECTED.", "sys");
+    } else {
+      try {
+        addLog("REQUESTING CAMERA ACCESS...", "info");
+        btnOptics.textContent = 'CONNECTING...';
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        videoFeed.srcObject = stream;
+        radarView.style.opacity = '0'; cameraView.classList.add('active');
+        btnOptics.textContent = 'DISCONNECT'; btnOptics.classList.add('active'); btnRadar.classList.remove('active');
+        btnRecord.style.display = 'block'; btnLock.style.display = 'block'; btnFire.style.display = 'block'; btnScan.style.display = 'none';
+        reticle.style.opacity = '1'; targetInfo.classList.remove('active');
+        addLog("OPTICS ONLINE. CAMERA FEED ACTIVE.", "crit");
+      } catch (error) {
+        console.error("Camera Error:", error);
+        let errorMsg = "CAMERA UNKNOWN ERROR";
+        if (error.name === 'NotAllowedError') errorMsg = "PERMISSION DENIED. ALLOW CAMERA IN BROWSER SETTINGS.";
+        if (error.name === 'NotFoundError') errorMsg = "NO CAMERA FOUND ON DEVICE.";
+        addLog("ERR: " + errorMsg, "crit");
+        btnOptics.textContent = 'OPTICS ERROR';
+        setTimeout(() => btnOptics.textContent = 'ACTIVATE OPTICS', 3000);
+      }
+    }
+  });
+
+  btnRadar.addEventListener('click', () => { if (cameraView.classList.contains('active')) btnOptics.click(); });
+
+  // AIMING
+  cameraView.addEventListener('mousemove', (e) => { if (!isLocked) updateAim(e.clientX, e.clientY); });
+  cameraView.addEventListener('touchmove', (e) => { e.preventDefault(); if (!isLocked) updateAim(e.touches[0].clientX, e.touches[0].clientY); }, { passive: false });
+  function updateAim(clientX, clientY) {
+    if (!cameraView.classList.contains('active')) return;
+    const rect = cameraView.getBoundingClientRect();
+    let x = Math.max(30, Math.min(clientX - rect.left, rect.width - 30));
+    let y = Math.max(30, Math.min(clientY - rect.top, rect.height - 30));
+    moveReticle(x, y, rect);
+  }
+  function moveReticle(x, y, rect) {
+    reticle.style.left = x + 'px'; reticle.style.top = y + 'px';
+    const centerX = rect.width / 2; const centerY = rect.height / 2;
+    let azimuth = 180 + ((x - centerX) / centerX) * 180; if (azimuth < 0) azimuth += 360;
+    let elevation = -((y - centerY) / centerY) * 45; 
+    const distFromCenter = Math.sqrt(Math.pow(x - centerX, 2) + Math.pow(y - centerY, 2));
+    document.getElementById('aimAz').textContent = azimuth.toFixed(1).padStart(5, '0') + '°';
+    document.getElementById('aimEl').textContent = (elevation > 0 ? '+' : '') + elevation.toFixed(1) + '°';
+    document.getElementById('aimRng').textContent = ((distFromCenter / centerX) * 25).toFixed(2);
+  }
+
+  // LOCK
+  let startBeta = 0, startGamma = 0, lockX = 0, lockY = 0;
+  btnLock.addEventListener('click', () => {
+    if (!cameraView.classList.contains('active')) return;
+    isLocked = !isLocked;
+    if (isLocked) {
+      const rect = cameraView.getBoundingClientRect();
+      lockX = parseFloat(reticle.style.left) || rect.width / 2; lockY = parseFloat(reticle.style.top) || rect.height / 2;
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission().then(p => { if (p === 'granted') window.addEventListener('deviceorientation', handleGyro); });
+      } else { window.addEventListener('deviceorientation', handleGyro); }
+      btnLock.classList.add('locked'); btnLock.textContent = 'UNLOCK'; reticle.classList.add('locked');
+      lockStatus.textContent = "MODE: TARGET LOCKED (GYRO)"; lockStatus.style.color = "var(--warn)";
+    } else {
+      window.removeEventListener('deviceorientation', handleGyro);
+      btnLock.classList.remove('locked'); btnLock.textContent = 'LOCK'; reticle.classList.remove('locked');
+      lockStatus.textContent = "MODE: MANUAL AIM"; lockStatus.style.color = "var(--primary)";
+    }
+  });
+  function handleGyro(event) {
+    if (!isLocked || !cameraView.classList.contains('active') || event.beta === null) return;
+    if (startBeta === 0) { startBeta = event.beta; startGamma = event.gamma; }
+    let newX = lockX - ((event.gamma - startGamma) * 8); let newY = lockY + ((event.beta - startBeta) * 8);
+    const rect = cameraView.getBoundingClientRect();
+    moveReticle(Math.max(30, Math.min(newX, rect.width - 30)), Math.max(30, Math.min(newY, rect.height - 30)), rect);
+  }
+
+  // FIRE (FLASH)
+  async function toggleTorch(on) {
+    if (!stream) return;
+    const track = stream.getVideoTracks()[0];
+    try { if (track.getCapabilities().torch) { await track.applyConstraints({ advanced: [{ torch: on }] }); torchOn = on; return true; } } catch (e) { return false; }
+  }
+  btnFire.addEventListener('click', async () => {
+    if (!cameraView.classList.contains('active') || !stream) return;
+    await toggleTorch(true);
+    document.getElementById('flashOverlay').style.opacity = '0.9';
+    setTimeout(() => { document.getElementById('flashOverlay').style.opacity = '0'; }, 100);
+    btnFire.classList.add('firing'); weaponState.textContent = "FIRING!"; weaponState.style.color = "var(--crit)";
+    setTimeout(async () => { await toggleTorch(false); btnFire.classList.remove('firing'); weaponState.textContent = "SAFE"; weaponState.style.color = "var(--primary)"; }, 1500); 
+  });
+
+  // RECORDING
+  let mediaRecorder, recordedChunks = [], recInterval, recSeconds = 0, totalBytes = 0;
+  btnRecord.addEventListener('click', () => {
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+      mediaRecorder.stop(); clearInterval(recInterval); btnRecord.classList.remove('active');
+      document.getElementById('recIndicator').style.display = 'none'; btnRecord.textContent = '● REC';
+    } else {
+      if (!stream) return;
+      recordedChunks = []; totalBytes = 0; recSeconds = 0;
+      document.getElementById('recMemory').textContent = 'MEM: 0.00 MB'; document.getElementById('recTime').textContent = '00:00';
+      mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' });
+      mediaRecorder.ondataavailable = (e) => { if (e.data.size > 0) { recordedChunks.push(e.data); totalBytes += e.data.size; document.getElementById('recMemory').textContent = `MEM: ${(totalBytes / (1024*1024)).toFixed(2)} MB`; } };
+      mediaRecorder.onstop = () => { const blob = new Blob(recordedChunks, { type: 'video/webm' }); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `DCS_ISR_${Date.now()}.webm`; a.click(); URL.revokeObjectURL(url); };
+      mediaRecorder.start(1000); btnRecord.classList.add('active'); btnRecord.textContent = 'STOP REC';
+      document.getElementById('recIndicator').style.display = 'block';
+      recInterval = setInterval(() => { recSeconds++; document.getElementById('recTime').textContent = `${Math.floor(recSeconds/60).toString().padStart(2,'0')}:${(recSeconds%60).toString().padStart(2,'0')}`; }, 1000);
+    }
+  });
+</script>
+</body>
+</html>
