@@ -4,27 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#02070d">
-
-<!-- Facebook / Open Graph -->
-<meta property="og:type" content="website">
-<meta property="og:title" content="FIDI-SCIE Pangkep">
-<meta property="og:description" content="Portal Informasi Digital Kabupaten Pangkep">
-<meta property="og:url" content="https://Pangkep.fidi-scie.id">
-<meta property="og:image" content="https://Pangkep.fidi-scie.id/assets/facebook-preview.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:type" content="image/jpeg">
-<meta property="og:locale" content="id_ID">
-<meta property="og:site_name" content="FIDI-SCIE">
-
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="FIDI-SCIE Pangkep">
-<meta name="twitter:description" content="Portal Informasi Digital Kabupaten Pangkep">
-<meta name="twitter:image" content="https://Pangkep.fidi-scie.id/assets/facebook-preview.jpg">
-
-<link rel="icon" type="image/png" href="assets/favicon.png">
-<link rel="apple-touch-icon" href="assets/favicon.png">
-
 <title>LOGOS GRAPHOS — IS-HF/IS-HS V3.0</title>
 <style>
   /* ============================================================
@@ -36,21 +15,21 @@
     color: #e0e8f0;
     font-family: 'Segoe UI', 'PingFang SC', Roboto, sans-serif;
     height: 100vh;
+    height: 100dvh;
     overflow: hidden;
     display: flex;
     flex-direction: column;
     user-select: none;
   }
 
-  /* ============================================================
-     THREE.JS CANVAS (Globe 3D) — fullscreen di belakang
-     ============================================================ */
+  /* THREE.JS CANVAS */
   #globe-container {
     position: fixed;
     top: 0;
     left: 0;
     width: 100vw;
     height: 100vh;
+    height: 100dvh;
     z-index: 0;
     pointer-events: none;
   }
@@ -60,27 +39,23 @@
     height: 100% !important;
   }
 
-  /* ============================================================
-     LAPISAN UI (di atas globe)
-     ============================================================ */
+  /* UI LAYER */
   .ui-layer {
     position: relative;
     z-index: 10;
     display: flex;
     flex-direction: column;
     height: 100vh;
+    height: 100dvh;
     padding: 18px 28px;
     pointer-events: none;
   }
-  .ui-layer * {
-    pointer-events: auto;
-  }
 
-  /* ===== TOPBAR ===== */
+  /* TOPBAR */
   .topbar {
     display: flex;
     justify-content: space-between;
-    align-items: center;
+    align-items: flex-start;
     flex-shrink: 0;
     padding-bottom: 12px;
     border-bottom: 1px solid rgba(0, 180, 255, 0.08);
@@ -109,9 +84,16 @@
     letter-spacing: 1px;
     -webkit-text-fill-color: #5a7a90;
   }
-  .clockbox {
-    text-align: right;
+  
+  /* WRAPPER UNTUK JAM & TOMBOL KANAN ATAS */
+  .topbar-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
   }
+
+  .clockbox { text-align: right; }
   .clockbox span {
     font-size: 26px;
     font-weight: 300;
@@ -125,8 +107,39 @@
     color: #4a6a80;
     letter-spacing: 2px;
   }
+  .date-label {
+    font-size: 10px;
+    color: #00aaff;
+    letter-spacing: 1px;
+    margin-top: 2px;
+    font-weight: 500;
+  }
 
-  /* ===== STAGE ===== */
+  /* ============================================================
+     TOMBOL NAVIGASI DCS (DIPERKECIL & DI ATAS)
+     ============================================================ */
+  .btn-dcs-nav {
+      background: rgba(255, 170, 0, 0.1);
+      border: 1px solid #ffaa00;
+      color: #ffaa00;
+      padding: 4px 10px;
+      font-family: 'Share Tech Mono', monospace, sans-serif;
+      font-size: 10px; /* Font diperkecil */
+      font-weight: bold;
+      letter-spacing: 1px;
+      text-decoration: none;
+      border-radius: 4px; /* Sudut lebih kotak ala terminal */
+      box-shadow: 0 0 10px rgba(255, 170, 0, 0.15);
+      transition: all 0.2s;
+      pointer-events: auto;
+  }
+  .btn-dcs-nav:hover, .btn-dcs-nav:active {
+      background: #ffaa00;
+      color: #02070d;
+      box-shadow: 0 0 15px rgba(255, 170, 0, 0.6);
+  }
+
+  /* STAGE */
   .stage {
     flex: 1;
     display: flex;
@@ -136,11 +149,7 @@
     gap: 16px;
   }
 
-  /* Status badge */
-  .system-title {
-    text-align: center;
-    margin-bottom: 8px;
-  }
+  .system-title { text-align: center; margin-bottom: 8px; }
   .status {
     display: inline-block;
     font-size: 11px;
@@ -155,8 +164,7 @@
   }
   .status i {
     display: inline-block;
-    width: 8px;
-    height: 8px;
+    width: 8px; height: 8px;
     background: #00ff88;
     border-radius: 50%;
     margin-right: 8px;
@@ -188,7 +196,7 @@
     margin-top: 2px;
   }
 
-  /* ===== TELEMETRY ===== */
+  /* TELEMETRY */
   .telemetry {
     display: flex;
     gap: 48px;
@@ -199,9 +207,7 @@
     border-radius: 40px;
     border: 1px solid rgba(0, 180, 255, 0.06);
   }
-  .telemetry div {
-    text-align: center;
-  }
+  .telemetry div { text-align: center; }
   .telemetry span {
     display: block;
     font-size: 10px;
@@ -216,25 +222,26 @@
     margin-top: 2px;
   }
 
-  /* ===== TIME GRID ===== */
+  /* TIME GRID */
   .time-grid {
-    display: flex;
-    gap: 40px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 15px 30px;
     background: rgba(2, 7, 13, 0.4);
     backdrop-filter: blur(6px);
-    padding: 10px 30px;
-    border-radius: 30px;
+    padding: 14px 30px;
+    border-radius: 24px;
     border: 1px solid rgba(0, 180, 255, 0.04);
     margin-top: 8px;
-  }
-  .time-grid div {
     text-align: center;
   }
+  .time-grid div { text-align: center; }
   .time-grid small {
     display: block;
     font-size: 9px;
     color: #3a5a70;
     letter-spacing: 1px;
+    margin-bottom: 2px;
   }
   .time-grid strong {
     font-size: 14px;
@@ -243,7 +250,52 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* ===== FOOTER ===== */
+  /* GEO CONTAINER & TOMBOL SYNC */
+  .geo-container {
+    grid-column: span 4;
+    margin-top: 6px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(0, 180, 255, 0.1);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    pointer-events: auto;
+  }
+  #geoLoc {
+    color: #00d4ff;
+    text-shadow: 0 0 10px rgba(0, 212, 255, 0.3);
+    transition: all 0.3s ease;
+    font-size: 15px;
+    letter-spacing: 1px;
+  }
+  .geo-loading { animation: blink 1s infinite alternate; }
+  @keyframes blink { from { opacity: 0.4; } to { opacity: 1; } }
+
+  .btn-gps {
+    background: rgba(0, 212, 255, 0.05);
+    border: 1px solid rgba(0, 212, 255, 0.4);
+    color: #00d4ff;
+    padding: 6px 16px;
+    border-radius: 12px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .btn-gps:hover {
+    background: rgba(0, 212, 255, 0.15);
+    box-shadow: 0 0 12px rgba(0, 212, 255, 0.2);
+  }
+  .btn-gps:active { transform: scale(0.95); }
+  .btn-gps:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* FOOTER (Dikembalikan) */
   footer {
     display: flex;
     justify-content: space-between;
@@ -254,39 +306,59 @@
     padding-top: 14px;
     border-top: 1px solid rgba(255,255,255,0.02);
     margin-top: auto;
+    padding-bottom: 10px;
   }
 
+  /* RESPONSIVE MOBILE */
   @media (max-width: 768px) {
-    .topbar { flex-wrap: wrap; gap: 8px; }
-    .system-title h1 { font-size: 30px; letter-spacing: 4px; }
-    .telemetry { gap: 20px; padding: 10px 20px; flex-wrap: wrap; justify-content: center; }
-    .time-grid { gap: 16px; flex-wrap: wrap; justify-content: center; }
+    .topbar { flex-wrap: wrap; gap: 8px; padding-bottom: 8px; }
+    .system-title h1 { font-size: 32px; letter-spacing: 4px; }
+    .system-title p { font-size: 11px; letter-spacing: 2px; }
+    .telemetry { gap: 20px; padding: 10px 20px; flex-wrap: wrap; justify-content: center; border-radius: 20px; }
+    .telemetry b { font-size: 18px; }
+    
+    .time-grid { 
+      grid-template-columns: repeat(2, 1fr); 
+      gap: 12px 20px;
+      padding: 12px 20px; 
+      border-radius: 20px;
+    }
+    .geo-container { grid-column: span 2; margin-top: 4px; padding-top: 10px; }
+    
     .clockbox span { font-size: 20px; }
+    
+    /* Menyesuaikan ukuran teks footer agar tidak terlalu besar di HP */
+    footer { font-size: 7px; letter-spacing: 1px; padding-top: 10px; text-align: center; display: block; }
+    
+    /* Tombol mengecil di HP */
+    .btn-dcs-nav { padding: 4px 8px; font-size: 9px; }
   }
 </style>
 </head>
 <body>
 
-<!-- ============================================================
-     GLOBE 3D (Three.js)
-     ============================================================ -->
 <div id="globe-container"></div>
 
-<!-- ============================================================
-     UI LAYER (teks, telemetry, dll)
-     ============================================================ -->
 <div class="ui-layer">
   <header class="topbar">
     <div class="identity">
+      <!-- Logo SVG -->
       <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='45' fill='none' stroke='%2300d4ff' stroke-width='2'/%3E%3Cpath d='M50 10 L90 50 L50 90 L10 50 Z' fill='none' stroke='%2300d4ff' stroke-width='1.5' opacity='0.5'/%3E%3Ccircle cx='50' cy='50' r='10' fill='%2300d4ff' opacity='0.2'/%3E%3C/svg%3E" alt="LOGOS GRAPHOS">
       <div>
         <strong>LOGOS GRAPHOS</strong>
         <small>SUPER ALGORITHM · IS-HF/IS-HS V3.0</small>
       </div>
     </div>
-    <div class="clockbox">
-      <span id="localClock">--:--:--</span>
-      <small id="zoneLabel">LOCAL TIME</small>
+    
+    <!-- BAGIAN KANAN ATAS: JAM & TOMBOL LAUNCH -->
+    <div class="topbar-right">
+      <div class="clockbox">
+        <span id="localClock">--:--:--</span>
+        <small id="zoneLabel">LOCAL TIME</small>
+        <div class="date-label" id="dateDisplay">MEMUAT TANGGAL...</div>
+      </div>
+      <!-- TOMBOL PINDAH DASHBOARD -->
+      <a href="dcs.html" class="btn-dcs-nav">◈ DCS COMMAND</a>
     </div>
   </header>
 
@@ -308,9 +380,20 @@
       <div><small>UNIX EPOCH</small><strong id="epoch">0</strong></div>
       <div><small>TEMPORAL PHASE</small><strong id="phase">0.000°</strong></div>
       <div><small>FRAME STATE</small><strong id="frameState">SYNC</strong></div>
+      
+      <!-- GEOLOCATION SECTION -->
+      <div class="geo-container">
+        <small>GEO LOCATION (GPS/IP)</small>
+        <strong id="geoLoc">AWAITING PERMISSION</strong>
+        <button id="btnGps" class="btn-gps">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/></svg>
+          SYNC GPS
+        </button>
+      </div>
     </section>
   </main>
 
+  <!-- FOOTER DIKEMBALIKAN -->
   <footer>
     <span>SCIE ECOSYSTEM</span>
     <span>ONE TIME · MANY TIME ZONES · ONE CONTINUOUS PHASE</span>
@@ -318,9 +401,7 @@
   </footer>
 </div>
 
-<!-- ============================================================
-     THREE.JS + GLOBE + ENGINE CORE
-     ============================================================ -->
+<!-- THREE.JS -->
 <script type="importmap">
 {
   "imports": {
@@ -333,13 +414,13 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'https://unpkg.com/three@0.160.0/examples/jsm/controls/OrbitControls.js';
 
-// --- 1. Setup Scene, Camera, Renderer ---
+// --- 1. Setup Three.js ---
 const container = document.getElementById('globe-container');
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x02070d);
 
 const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
-camera.position.set(0, 0.8, 3.5);
+camera.position.set(0, 0.8, 4.0);
 camera.lookAt(0, 0, 0);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
@@ -347,36 +428,28 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 container.appendChild(renderer.domElement);
 
-// --- 2. Controls ---
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.05;
 controls.autoRotate = true;
-controls.autoRotateSpeed = 0.8;
-controls.enableZoom = true;
-controls.zoomSpeed = 0.5;
+controls.autoRotateSpeed = 1.0;
+controls.enableZoom = false; 
 controls.enablePan = false;
 controls.rotateSpeed = 0.3;
 controls.target.set(0, 0, 0);
 controls.update();
 
-// --- 3. Lighting ---
+// --- 2. Lighting ---
 const ambient = new THREE.AmbientLight(0x404066, 0.6);
 scene.add(ambient);
-
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.8);
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.5);
 dirLight.position.set(2, 3, 4);
 scene.add(dirLight);
-
 const backLight = new THREE.DirectionalLight(0x4488ff, 0.6);
 backLight.position.set(-2, -1, -3);
 scene.add(backLight);
 
-const rimLight = new THREE.DirectionalLight(0x00ccff, 0.4);
-rimLight.position.set(0, -2, 2);
-scene.add(rimLight);
-
-// --- 4. Bola Dunia (Globe) ---
+// --- 3. Globe & Textures ---
 const globeRadius = 1.0;
 const geometry = new THREE.SphereGeometry(globeRadius, 64, 64);
 
@@ -396,7 +469,7 @@ const material = new THREE.MeshPhongMaterial({
 const globe = new THREE.Mesh(geometry, material);
 scene.add(globe);
 
-// --- 5. Awan ---
+// --- 4. Clouds & Wireframe ---
 const cloudGeometry = new THREE.SphereGeometry(globeRadius * 1.008, 64, 64);
 const cloudMaterial = new THREE.MeshPhongMaterial({
   map: cloudTexture,
@@ -408,7 +481,6 @@ const cloudMaterial = new THREE.MeshPhongMaterial({
 const clouds = new THREE.Mesh(cloudGeometry, cloudMaterial);
 scene.add(clouds);
 
-// --- 6. Wireframe (garis tipis) ---
 const wireframeMaterial = new THREE.MeshBasicMaterial({
   color: 0x00aaff,
   wireframe: true,
@@ -421,15 +493,12 @@ const wireframeGlobe = new THREE.Mesh(
 );
 scene.add(wireframeGlobe);
 
-// --- 7. Lingkaran orbit (cincin) ---
+// --- 5. Rings & Stars ---
 function createRing(radius, color, opacity = 0.15, thickness = 0.008) {
   const geo = new THREE.RingGeometry(radius - thickness, radius + thickness, 80);
   const mat = new THREE.MeshBasicMaterial({
-    color: color,
-    transparent: true,
-    opacity: opacity,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+    color: color, transparent: true, opacity: opacity,
+    side: THREE.DoubleSide, depthWrite: false,
   });
   const ring = new THREE.Mesh(geo, mat);
   ring.rotation.x = Math.PI / 2.2;
@@ -437,168 +506,181 @@ function createRing(radius, color, opacity = 0.15, thickness = 0.008) {
   return ring;
 }
 
-const ring1 = createRing(1.45, 0x00ccff, 0.08);
-scene.add(ring1);
-const ring2 = createRing(1.65, 0x4488ff, 0.05);
-ring2.rotation.x = Math.PI / 1.8;
-ring2.rotation.z = -0.5;
-scene.add(ring2);
-const ring3 = createRing(1.85, 0x00ff88, 0.03);
-ring3.rotation.x = Math.PI / 2.8;
-ring3.rotation.z = 0.8;
-scene.add(ring3);
+const ring1 = createRing(1.45, 0x00ccff, 0.08); scene.add(ring1);
+const ring2 = createRing(1.65, 0x4488ff, 0.05); ring2.rotation.x = Math.PI / 1.8; ring2.rotation.z = -0.5; scene.add(ring2);
+const ring3 = createRing(1.85, 0x00ff88, 0.03); ring3.rotation.x = Math.PI / 2.8; ring3.rotation.z = 0.8; scene.add(ring3);
 
-// --- 8. BINTANG (LATAR) ---
 const starsGeo = new THREE.BufferGeometry();
 const starsCount = 1200;
 const starsPos = new Float32Array(starsCount * 3);
-for (let i = 0; i < starsCount * 3; i++) {
-  starsPos[i] = (Math.random() - 0.5) * 80;
-}
+for (let i = 0; i < starsCount * 3; i++) { starsPos[i] = (Math.random() - 0.5) * 80; }
 starsGeo.setAttribute('position', new THREE.BufferAttribute(starsPos, 3));
-const starsMat = new THREE.PointsMaterial({
-  color: 0x4488aa,
-  size: 0.025,
-  transparent: true,
-  opacity: 0.5,
-  blending: THREE.AdditiveBlending,
-});
+const starsMat = new THREE.PointsMaterial({ color: 0x4488aa, size: 0.025, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending });
 const stars = new THREE.Points(starsGeo, starsMat);
 scene.add(stars);
 
-// ================================================================
-// 🚀 ENGINE CORE — INTI CAHAYA BERDENYUT (IS-HF/IS-HS V3.0)
-// ================================================================
-
-// --- 9. Membuat tekstur glow untuk Sprite ---
+// --- 6. Core Engine ---
 function createGlowTexture() {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 256;
+  canvas.width = 256; canvas.height = 256;
   const ctx = canvas.getContext('2d');
-
-  // Radial gradient: putih di pusat → cyan terang → biru → transparan
   const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
-  gradient.addColorStop(0.0, 'rgba(255, 255, 255, 1)');   // Inti putih
-  gradient.addColorStop(0.15, 'rgba(180, 240, 255, 1)'); // Cyan sangat terang
-  gradient.addColorStop(0.4, 'rgba(0, 180, 255, 0.9)');  // Biru terang
-  gradient.addColorStop(0.7, 'rgba(0, 80, 255, 0.5)');   // Biru gelap
-  gradient.addColorStop(1.0, 'rgba(0, 0, 255, 0)');      // Transparan
-
-  ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, 256, 256);
+  gradient.addColorStop(0.0, 'rgba(255, 255, 255, 1)');   
+  gradient.addColorStop(0.15, 'rgba(180, 240, 255, 1)'); 
+  gradient.addColorStop(0.4, 'rgba(0, 180, 255, 0.9)');  
+  gradient.addColorStop(0.7, 'rgba(0, 80, 255, 0.5)');   
+  gradient.addColorStop(1.0, 'rgba(0, 0, 255, 0)');      
+  ctx.fillStyle = gradient; ctx.fillRect(0, 0, 256, 256);
   return new THREE.CanvasTexture(canvas);
 }
 
-// --- 10. Sprite Glow (selalu menghadap kamera) ---
 const glowTexture = createGlowTexture();
-const glowMaterial = new THREE.SpriteMaterial({
-  map: glowTexture,
-  blending: THREE.AdditiveBlending,
-  depthWrite: false,
-  transparent: true,
-  opacity: 0.95,
-});
+const glowMaterial = new THREE.SpriteMaterial({ map: glowTexture, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.8 });
 const coreGlow = new THREE.Sprite(glowMaterial);
-coreGlow.scale.set(1.6, 1.6, 1);
-scene.add(coreGlow);
+coreGlow.scale.set(1.6, 1.6, 1); scene.add(coreGlow);
 
-// --- 11. Bola fisik di pusat (inti mesin) ---
 const coreSphereGeo = new THREE.SphereGeometry(0.15, 24, 24);
-const coreSphereMat = new THREE.MeshBasicMaterial({
-  color: 0x88ddff,
-  emissive: 0x00aaff,
-  emissiveIntensity: 2.0,
-});
-const coreSphere = new THREE.Mesh(coreSphereGeo, coreSphereMat);
-scene.add(coreSphere);
+const coreSphereMat = new THREE.MeshBasicMaterial({ color: 0x88ddff, emissive: 0x00aaff, emissiveIntensity: 2.0 });
+const coreSphere = new THREE.Mesh(coreSphereGeo, coreSphereMat); scene.add(coreSphere);
 
-// --- 12. Lingkaran energi tambahan (cincin dalam) ---
 const innerRingGeo = new THREE.RingGeometry(0.25, 0.35, 48);
-const innerRingMat = new THREE.MeshBasicMaterial({
-  color: 0x00ccff,
-  transparent: true,
-  opacity: 0.3,
-  side: THREE.DoubleSide,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-});
-const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat);
-innerRing.rotation.x = Math.PI / 2;
-innerRing.rotation.z = 0.5;
-scene.add(innerRing);
+const innerRingMat = new THREE.MeshBasicMaterial({ color: 0x00ccff, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+const innerRing = new THREE.Mesh(innerRingGeo, innerRingMat); innerRing.rotation.x = Math.PI / 2; innerRing.rotation.z = 0.5; scene.add(innerRing);
 
 const innerRing2 = new THREE.RingGeometry(0.4, 0.5, 48);
-const innerRingMat2 = new THREE.MeshBasicMaterial({
-  color: 0x0088ff,
-  transparent: true,
-  opacity: 0.2,
-  side: THREE.DoubleSide,
-  depthWrite: false,
-  blending: THREE.AdditiveBlending,
-});
-const innerRing2Mesh = new THREE.Mesh(innerRing2, innerRingMat2);
-innerRing2Mesh.rotation.x = Math.PI / 3;
-innerRing2Mesh.rotation.y = 0.8;
-scene.add(innerRing2Mesh);
+const innerRingMat2 = new THREE.MeshBasicMaterial({ color: 0x0088ff, transparent: true, opacity: 0.2, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+const innerRing2Mesh = new THREE.Mesh(innerRing2, innerRingMat2); innerRing2Mesh.rotation.x = Math.PI / 3; innerRing2Mesh.rotation.y = 0.8; scene.add(innerRing2Mesh);
 
-// --- 13. Resize handler ---
 window.addEventListener('resize', () => {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  camera.aspect = w / h;
-  camera.updateProjectionMatrix();
+  const w = window.innerWidth; const h = window.innerHeight;
+  camera.aspect = w / h; camera.updateProjectionMatrix();
   renderer.setSize(w, h);
 });
 
-// --- 14. Clock & UI update ---
+// ================================================================
+// 🚀 LOGIKA UI: TANGGAL & JAM
+// ================================================================
+const daysIndo = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+const monthsIndo = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Ags', 'Sep', 'Okt', 'Nov', 'Des'];
+
 function updateClock() {
   const now = new Date();
-  const local = now.toLocaleTimeString('id-ID', { hour12: false });
-  document.getElementById('localClock').textContent = local;
+  document.getElementById('localClock').textContent = now.toLocaleTimeString('id-ID', { hour12: false });
+  document.getElementById('dateDisplay').textContent = `${daysIndo[now.getDay()]}, ${now.getDate()} ${monthsIndo[now.getMonth()]} ${now.getFullYear()}`.toUpperCase();
   document.getElementById('utcClock').textContent = now.toUTCString().slice(17, 25) + ' UTC';
   document.getElementById('epoch').textContent = Math.floor(now.getTime() / 1000);
+  
   const phase = ((now.getSeconds() / 60) * 360 + now.getMilliseconds() / 1000 * 6) % 360;
   document.getElementById('phase').textContent = phase.toFixed(3) + '°';
 }
 updateClock();
-setInterval(updateClock, 1000);
+setInterval(updateClock, 50);
 
-// --- 15. Animasi loop ---
+// ================================================================
+// 🌍 LOGIKA GEOLOKASI (GPS -> IP FALLBACK)
+// ================================================================
+const geoEl = document.getElementById('geoLoc');
+const btnGps = document.getElementById('btnGps');
+
+function formatCoordinate(lat, lon) {
+  const latDir = lat >= 0 ? 'N' : 'S';
+  const lonDir = lon >= 0 ? 'E' : 'W';
+  return `${Math.abs(lat).toFixed(4)}° ${latDir}, ${Math.abs(lon).toFixed(4)}° ${lonDir}`;
+}
+
+function showSuccess(lat, lon) {
+  geoEl.classList.remove('geo-loading');
+  geoEl.textContent = formatCoordinate(lat, lon);
+  geoEl.style.color = '#00d4ff';
+  btnGps.disabled = false;
+  btnGps.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/></svg> UPDATE GPS';
+}
+
+function showError(msg) {
+  geoEl.classList.remove('geo-loading');
+  geoEl.textContent = msg;
+  geoEl.style.color = '#ff4444';
+  btnGps.disabled = false;
+}
+
+async function fetchLocationByIP() {
+  try {
+    geoEl.textContent = "RESOLVING IP LOCATION...";
+    geoEl.style.color = '#ffaa00';
+    
+    const res = await fetch('https://ipwho.is/');
+    const data = await res.json();
+    
+    if (data.success && data.latitude && data.longitude) {
+      showSuccess(data.latitude, data.longitude);
+      return;
+    }
+    
+    const res2 = await fetch('https://ipapi.co/json/');
+    const data2 = await res2.json();
+    if (data2.latitude && data2.longitude) {
+      showSuccess(data2.latitude, data2.longitude);
+      return;
+    }
+    
+    throw new Error("API IP tidak mengembalikan data valid");
+  } catch (error) {
+    console.warn("IP Fallback gagal:", error);
+    showError("LOCATION UNAVAILABLE");
+  }
+}
+
+btnGps.addEventListener('click', () => {
+  geoEl.textContent = "SCANNING SATELLITE...";
+  geoEl.style.color = '#00d4ff';
+  geoEl.classList.add('geo-loading');
+  btnGps.disabled = true;
+
+  if (!navigator.geolocation) {
+    console.warn("Browser tidak mendukung Geolocation");
+    fetchLocationByIP();
+    return;
+  }
+
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      console.log("GPS Berhasil:", position.coords);
+      showSuccess(position.coords.latitude, position.coords.longitude);
+    },
+    (error) => {
+      console.warn("GPS Gagal (Error Code: " + error.code + "):", error.message);
+      fetchLocationByIP();
+    },
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+  );
+});
+
+// ================================================================
+// 🎬 ANIMASI THREE.JS
+// ================================================================
 function animate() {
   requestAnimationFrame(animate);
 
-  // Rotasi globe & awan
   globe.rotation.y += 0.0006;
   clouds.rotation.y += 0.0008;
   wireframeGlobe.rotation.y += 0.0006;
 
-  // Rotasi cincin orbit
   ring1.rotation.z += 0.0003;
   ring2.rotation.x += 0.0002;
   ring3.rotation.y += 0.0004;
 
-  // Rotasi bintang
   stars.rotation.y += 0.00003;
 
-  // ============================================================
-  // 🔥 ANIMASI ENGINE CORE (Berdenyut)
-  // ============================================================
-  const time = Date.now() * 0.003; // ~2 detik per siklus
-  const pulse = 1 + 0.25 * Math.sin(time); // Skala 0.75 ↔ 1.25
+  const time = Date.now() * 0.003;
+  const pulse = 1 + 0.25 * Math.sin(time); 
 
-  // Glow membesar/mengecil
   coreGlow.scale.set(1.6 * pulse, 1.6 * pulse, 1);
-
-  // Bola inti berdenyut
   coreSphere.scale.set(pulse, pulse, pulse);
 
-  // Rotasi cincin dalam
   innerRing.rotation.z += 0.02;
   innerRing2Mesh.rotation.y += 0.015;
   innerRing2Mesh.rotation.x += 0.01;
 
-  // Ubah intensitas emissive bola inti sedikit
   const intensity = 1.5 + 0.8 * Math.sin(time * 1.2);
   coreSphereMat.emissiveIntensity = Math.max(0.8, intensity);
 
@@ -607,7 +689,9 @@ function animate() {
 }
 animate();
 
-// --- 16. Random telemetry ---
+// ================================================================
+// 📊 UPDATE TELEMETRY ACAK
+// ================================================================
 setInterval(() => {
   const sense = (97 + Math.random() * 2.5).toFixed(1);
   const think = (96 + Math.random() * 3).toFixed(1);
@@ -617,9 +701,6 @@ setInterval(() => {
   document.getElementById('sync').textContent = sync + '%';
 }, 3000);
 
-console.log('⚡ LOGOS GRAPHOS — Engine Core IS-HF/IS-HS V3.0 aktif');
 </script>
-  <!-- TOMBOL MENUJU DCS COMMAND -->
-<a href="dcs.html" class="btn-dcs-nav">◈ LAUNCH DCS COMMAND</a>
 </body>
 </html>
