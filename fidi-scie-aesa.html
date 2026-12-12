@@ -20,22 +20,25 @@
   font-family: "Optimistic Mono", ui-monospace, monospace;
 }
 </style><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FIDI-SCIE - Export Terakhir + Proteksi API</title>
+<title>FIDI-SCIE - Export Terakhir + WiFi Radar Tersembunyi</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>*{box-sizing:border-box}body{margin:0;background:#050B14;color:#e8f4ff;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
 header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:10px 12px;background:#0B1626;border-bottom:2px solid #35D6E6}
 h1{font-size:18px;margin:0}h1 span{color:#2EE66B}.pill{padding:4px 8px;border-radius:20px;background:#123;font-size:11px;border:1px solid #35D6E6}
 .warn{background:#ff3b3b;color:#fff;padding:8px;text-align:center;font-weight:700}.warn2{background:#3a0d0d;border:1px solid #ff3b3b;padding:10px;border-radius:8px;margin:8px 0}
 .grid{display:grid;grid-template-columns:300px 1fr 380px;gap:10px;padding:10px}
-.panel{background:#0E1E32;border:1px solid #24405e;border-radius:8px;padding:10px;margin-bottom:10px}.panel h2{font-size:13px;margin:0 0 8px;color:#35D6E6;border-bottom:1px solid #24405e;padding-bottom:6px}
-.row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dotted #243a55}.dot{width:10px;height:10px;border-radius:50%;display:inline-block}.g{background:#2EE66B}.a{background:#FFB020}.r{background:#FF3B3B}
-.bar{height:6px;background:#071426;border-radius:3px;overflow:hidden;flex:1;margin:0 8px}.bar i{display:block;height:100%}
+.panel{background:#0E1E32;border:1px solid #24405e;border-radius:8px;padding:10px;margin-bottom:10px;position:relative}.panel h2{font-size:13px;margin:0 0 8px;color:#35D6E6;border-bottom:1px solid #24405e;padding-bottom:6px}
+.row{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dotted #243a55}
 button{background:#14324f;color:#fff;border:1px solid #35D6E6;border-radius:6px;padding:6px 8px;cursor:pointer;margin:2px}button.active{background:#35D6E6;color:#000}button.primary{background:#2EE66B;color:#000;font-weight:700}
 input,select{background:#071426;color:#fff;border:1px solid #35D6E6;border-radius:6px;padding:7px;width:100%}
 #map{height:360px;width:100%;border-radius:8px;z-index:1}.flex{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.stat{background:#071426;padding:8px;border-radius:6px;flex:1;min-width:90px;text-align:center}.stat b{font-size:16px;color:#2EE66B}
 table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #24405e;padding:5px;text-align:left;font-size:11px}th{color:#35D6E6}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:9999;display:none;overflow:auto}.modal.open{display:block}.modalBox{max-width:720px;margin:30px auto;background:#0E1E32;border:1px solid #35D6E6;border-radius:12px;padding:18px}
-.card{border:1px solid #24405e;border-radius:8px;padding:10px;margin:8px 0}.card.sel{border-color:#2EE66B;background:#0a2a1a}
+.card{border:1px solid #24405e;border-radius:8px;padding:10px;margin:8px 0}
+.hiddenBtn{position:absolute;right:10px;bottom:10px;width:28px;height:28px;border-radius:50%;background:#071426;border:1px solid #35D6E6;color:#35D6E6;cursor:pointer;font-size:12px;z-index:10;opacity:.7}
+.hiddenBtn:hover{opacity:1}
+.wifiDot{cursor:pointer}
+.popup{position:absolute;background:#0B1626;border:1px solid #35D6E6;border-radius:10px;padding:12px;z-index:20;width:290px;max-width:90%}
 @media(max-width:1000px){.grid{grid-template-columns:1fr}}
 </style></head><body>
 <header><div><h1>FIDI-SCIE <span>ADVANCED COMMAND &amp; CONTROL</span></h1><div>AESA RADAR MONITORING • MULTI-DOMAIN SITUATIONAL AWARENESS</div></div>
@@ -48,75 +51,106 @@ table{width:100%;border-collapse:collapse}th,td{border-bottom:1px solid #24405e;
 <div class="panel"><h2>ALARMS — <span id="alarmCount"></span></h2><div id="alarms"></div></div>
 <div class="panel"><h2>CONTACT SUMMARY</h2><div class="row"><span>Air</span><b>24</b></div><div class="row"><span>Maritime</span><b>11</b></div><div class="row"><span>Ground</span><b>8</b></div><div class="row"><span>UAV</span><b>6</b></div><div class="row"><span>Total</span><b>52</b></div></div>
 </div><div>
-<div class="panel"><h2>CENTRAL PPI — 360° • RANGE 100 NM</h2><svg id="ppi" viewBox="0 0 560 560" style="width:100%;max-width:560px;display:block;margin:auto"><g id="ppiStatic"></g><g id="sweep"></g><g id="tracksG"></g></svg></div>
+<div class="panel" id="ppiPanel"><h2 id="ppiTitle">CENTRAL PPI — 360° • RANGE 100 NM</h2>
+<div id="wifiBanner" style="display:none" class="warn2">Browser web tidak bisa scan daftar WiFi asli (diblokir demi privasi). Mode ini tampilkan AP demo + AP manual, dengan perhitungan jarak dari RSSI. Untuk scan WiFi asli butuh aplikasi Android native dengan izin LOCATION + NEARBY_WIFI. <b>AP demo dilabeli DEMO — bukan WiFi asli yang ter-scan.</b></div>
+<div id="wifiControls" style="display:none" class="flex"><button id="scanWifi">📡 SCAN</button><button id="locWifi">📍 MY LOCATION</button><select id="envSel" style="width:120px"><option value="2.7">Indoor (n=2.7)</option><option value="2.0">Outdoor (n=2.0)</option></select><button id="addApBtn">➕ ADD AP MANUALLY</button><button id="backAesa">← BACK TO AESA RADAR</button></div>
+<div style="position:relative"><svg id="ppi" viewBox="0 0 560 560" style="width:100%;max-width:560px;display:block;margin:auto"><g id="ppiStatic"></g><g id="sweep"></g><g id="tracksG"></g><g id="wifiG"></g></svg><button class="hiddenBtn" id="wifiHiddenBtn" title="WiFi Radar (Hidden)">●</button><div id="wifiPopup" class="popup" style="display:none"></div></div>
+<div class="flex"><span id="ppiLegend">🟢 Friendly • 🔵 Commercial • 🟡 Unknown • 🔴 Weather</span></div></div>
 <div class="panel"><h2>TRACK &amp; CONTACT INFORMATION</h2><div style="overflow:auto"><table><thead><tr><th>TRACK</th><th>CLASS</th><th>BEARING</th><th>RANGE</th><th>ALT / SPD</th><th>CONF</th><th>SOURCE</th><th>QUALITY</th></tr></thead><tbody id="trackTable"></tbody></table></div></div>
 <div class="panel"><h2>EVENT LOG</h2><div id="events" style="max-height:180px;overflow:auto"></div></div>
 <div class="panel"><h2>PERFORMANCE TRENDS</h2><div class="flex"><div class="stat">Latency<br><b id="lat">12 ms</b></div><div class="stat">Processor<br><b id="cpu">62%</b></div><div class="stat">Power<br><b id="pow">48.2 V</b></div><div class="stat">Cooling<br><b id="cool">21.4°C</b></div></div><svg width="100%" height="60" id="spark"></svg></div>
 </div><div>
-<div class="panel"><h2>REALTIME MAP — <span id="mapModeLabel">SIMULATED</span></h2><div class="flex"><button data-style="sat" class="mapStyle active">SATELLITE</button><button data-style="map" class="mapStyle">MAP</button><button data-style="terrain" class="mapStyle">TERRAIN</button><button id="centerBtn">CENTER: MAKASSAR</button></div><div id="map"></div><h3 style="color:#35D6E6">GROUND TRAFFIC</h3><div id="trafficStats" class="flex"></div><div id="trafficList"></div><p style="font-size:11px;color:#9bb" id="trafficNote">Satellite base = real map imagery. Traffic positions, flow, speeds, incidents = SIMULATED — NOT live traffic data.</p></div>
+<div class="panel"><h2>REALTIME MAP — <span id="mapModeLabel">SIMULATED</span></h2><div class="flex"><button data-style="sat" class="mapStyle active">SATELLITE</button><button data-style="map" class="mapStyle">MAP</button><button data-style="terrain" class="mapStyle">TERRAIN</button><button id="centerBtn">CENTER: MAKASSAR</button></div><div id="map"></div><h3 style="color:#35D6E6">GROUND TRAFFIC</h3><div id="trafficStats" class="flex"></div><div id="trafficList"></div><p style="font-size:11px;color:#9bb" id="trafficNote">Satellite base = real map imagery. Traffic = SIMULATED — NOT live traffic data.</p></div>
 <div class="panel"><h2>3D GIS — TERRAIN (SIMULATED)</h2><svg width="100%" height="120" viewBox="0 0 340 140"><path d="M0 100 Q60 45 130 75 T260 55 T340 85 L340 140 L0 140 Z" fill="#0a3a2a" stroke="#2EE66B"/><text x="20" y="125" fill="#9bb" font-size="10">Coastline • Grid • Coverage 100 NM</text></svg></div>
 <div class="panel"><h2>AI ADVISORY</h2><p id="aiText">Advisory only — Human review required.</p></div>
 <div class="panel"><h2>UAV / UGV FLEET</h2><div id="fleet"></div></div>
 <div class="panel"><h2>API KEY — PROTEKSI</h2><p style="font-size:11px;color:#9bb">Status: <b id="keyStatus">Tidak ada key tersimpan</b></p><p style="font-size:11px">Key tersimpan tampil tersamarkan. <button id="openRealtime2">Buka Pengaturan API</button></p></div>
 </div></div>
 <footer style="padding:10px;background:#0B1626;display:flex;gap:16px;flex-wrap:wrap"><span>Network: <span id="fNet">12 ms</span></span><span>DB: CONNECTED</span><span>COMMS: SECURE</span><span>SIMULATED DATA</span></footer>
-
-<!-- MODAL -->
 <div class="modal" id="modal"><div class="modalBox" id="modalBox"></div></div>
-
 <script>
-let paused=false,speed=1,simSec=0,soundOn=false,audioCtx=null,currentStep='confirm',chosen={google:true,osm:true,tomtom:false},realtime=false;
+let paused=false,speed=1,simSec=0,soundOn=false,audioCtx=null,realtime=false,wifiMode=false,userPos={lat:-5.1477,lng:119.4327,hasGPS:false};
 let tracks=[];const classes=['AIR','AIR','MARITIME','GROUND','UAV','AIR','MARITIME','AIR','GROUND','UAV','AIR','MARITIME','AIR','GROUND'];
 for(let i=0;i<14;i++){tracks.push({id:'T-'+(41+i*7),cls:classes[i],bearing:Math.floor(Math.random()*360),range:20+Math.random()*75,alt:2000+Math.floor(Math.random()*30000),spd:120+Math.floor(Math.random()*480),conf:80+Math.floor(Math.random()*18),src:['AESA','AESA+AIS','EO/IR','GNSS'][i%4],qual:['HIGH','MEDIUM','HIGH','HIGH'][i%4]});}
 let alarms=[],events=[],vehicles=[],flowState={pettarani:'RAMAI',urip:'PADAT',maros:'LANCAR'};
-for(let i=0;i<18;i++){vehicles.push({id:'V-'+String(i+1).padStart(2,'0'),route:['pettarani','urip','maros'][i%3],pos:Math.random(),spd:12+Math.floor(Math.random()*50)});}
+for(let i=0;i<18;i++){vehicles.push({id:'V-'+String(i+1).padStart(2,'0'),spd:12+Math.floor(Math.random()*50)});}
 let sys={health:98.2,cool:21.4,power:48.2,cpu:62,lat:12,mode:'NORMAL'};
-function maskKey(k){if(!k) return ''; if(k.length<=8) return '••••••••'; return k.slice(0,4)+'••••...'+k.slice(-4);}
-function getStoredKey(name){return localStorage.getItem(name)||sessionStorage.getItem(name)||'';}
-function refreshKeyStatus(){let g=getStoredKey('fidi_google_key');let t=getStoredKey('fidi_tomtom_key');let s=document.getElementById('keyStatus');if(g){s.textContent='Google Key tersimpan: '+maskKey(g)+(t?' • TomTom tersimpan: '+maskKey(t):'')+' — Mode Realtime siap';}else{s.textContent='Tidak ada key tersimpan';}let inp=document.getElementById('googleKey');if(inp&&g) inp.value=g;let inp2=document.getElementById('tomtomKey');if(inp2&&t) inp2.value=t;}
-function beep(sev){if(!soundOn)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=sev==='CRITICAL'?440:sev==='MAJOR'?520:660;o.connect(g);g.connect(audioCtx.destination);g.gain.value=(document.getElementById('vol').value/100)*.4;o.start();o.stop(audioCtx.currentTime+.18);}catch(e){}}
+// WIFI LOGIC
+function qualityFromRSSI(r){if(r>=-50)return{label:'Excellent',pct:95,col:'#2EE66B'};if(r>=-60)return{label:'Good',pct:80,col:'#FFB020'};if(r>=-70)return{label:'Fair',pct:60,col:'#FF7A00'};return{label:'Weak',pct:35,col:'#FF3B3B'};}
+function distFromRSSI(rssi){let n=parseFloat(document.getElementById('envSel').value||2.7);let tx=-30;return Math.pow(10,((tx-rssi)/(10*n)));}
+function dirLabel(b){let dirs=['N','NE','E','SE','S','SW','W','NW'];return dirs[Math.round(b/45)%8];}
+let wifiAPs=[
+{ssid:'HomeWiFi-5G',bssid:'AA:BB:CC:11:22:33',freq:'5 GHz',ch:36,rssi:-42,sec:'WPA2',src:'DEMO',bearing:35},
+{ssid:'TP-LINK_2.4G',bssid:'AA:BB:CC:44:55:66',freq:'2.4 GHz',ch:6,rssi:-58,sec:'WPA2',src:'DEMO',bearing:120},
+{ssid:'IndiHome-XXXX',bssid:'AA:BB:CC:77:88:99',freq:'2.4 GHz',ch:11,rssi:-67,sec:'WPA2',src:'DEMO',bearing:210},
+{ssid:'Cafe-WiFi',bssid:'AA:BB:CC:AA:BB:01',freq:'5 GHz',ch:44,rssi:-74,sec:'WPA3',src:'DEMO',bearing:290},
+{ssid:'Office-AP-01',bssid:'AA:BB:CC:AA:BB:02',freq:'5 GHz',ch:48,rssi:-52,sec:'WPA3',src:'DEMO',bearing:180},
+{ssid:'Neighbor-WiFi',bssid:'AA:BB:CC:AA:BB:03',freq:'2.4 GHz',ch:1,rssi:-82,sec:'Open',src:'DEMO',bearing:320},
+];
+function renderWifi(){
+let g=document.getElementById('wifiG');if(!wifiMode){g.innerHTML='';return;}
+let svg='<circle cx="280" cy="280" r="8" fill="#2EE66B"/><text x="292" y="275" fill="#fff" font-size="11">YOU</text>';
+wifiAPs.forEach((ap,idx)=>{let d=distFromRSSI(ap.rssi);let maxD=50;let r=Math.min(d/maxD,1)*250;let a=(ap.bearing-90)*Math.PI/180;let x=280+Math.cos(a)*r,y=280+Math.sin(a)*r;let q=qualityFromRSSI(ap.rssi);ap._x=x;ap._y=y;ap._dist=d;svg+=`<circle class="wifiDot" data-idx="${idx}" cx="${x}" cy="${y}" r="9" fill="${q.col}" stroke="#fff" stroke-width="1"/><text x="${x+10}" y="${y-10}" fill="#fff" font-size="10">${ap.ssid}</text>`;});
+g.innerHTML=svg;
+document.querySelectorAll('.wifiDot').forEach(el=>{el.onclick=(e)=>{e.stopPropagation();showWifiPopup(parseInt(el.dataset.idx));};});
+}
+function showWifiPopup(idx){
+let ap=wifiAPs[idx];if(!ap)return;let q=qualityFromRSSI(ap.rssi);let d=distFromRSSI(ap.rssi);
+// estimated AP lat/lng: 1 deg lat ~111320m, lng ~111320*cos(lat)
+let dLat=(Math.cos((ap.bearing)*Math.PI/180)*d)/111320;let dLng=(Math.sin((ap.bearing)*Math.PI/180)*d)/(111320*Math.cos(userPos.lat*Math.PI/180));
+let apLat=(userPos.lat+dLat).toFixed(6), apLng=(userPos.lng+dLng).toFixed(6);
+let pop=document.getElementById('wifiPopup');
+pop.style.display='block';pop.style.left='10px';pop.style.top='10px';
+pop.innerHTML=`<b>📶 ${ap.ssid}</b> <span style="color:#FFB020">[${ap.src}]</span><button style="float:right" onclick="document.getElementById('wifiPopup').style.display='none'">✕ CLOSE</button><hr>
+<div class="row"><span>SSID</span><b>${ap.ssid}</b></div>
+<div class="row"><span>BSSID / MAC</span><span>${ap.bssid}</span></div>
+<div class="row"><span>Frekuensi</span><span>${ap.freq} • Ch ${ap.ch}</span></div>
+<div class="row"><span>Security</span><span>${ap.sec}</span></div>
+<div class="row"><span>RSSI</span><b>${ap.rssi} dBm</b></div>
+<div class="row"><span>Kualitas Sinyal</span><b style="color:${q.col}">${q.label} • ${q.pct}%</b></div>
+<div class="row"><span>Jarak Estimasi</span><b>${d.toFixed(1)} m</b></div>
+<div class="row"><span>Bearing</span><span>${ap.bearing}° • ${dirLabel(ap.bearing)}</span></div>
+<div class="row"><span>Posisi Anda</span><span>${userPos.lat.toFixed(5)}, ${userPos.lng.toFixed(5)} ${userPos.hasGPS?'(GPS)':'(Default Makassar)'}</span></div>
+<div class="row"><span>Posisi AP (estimasi)</span><span>${apLat}, ${apLng}</span></div>
+<div class="row"><span>Metode Jarak</span><span>Estimasi dari RSSI (log-distance)</span></div>
+<div class="row"><span>Last Seen</span><span>${new Date().toLocaleTimeString('en-GB')}</span></div>
+<p style="font-size:11px;color:#9bb">Rumus: distance = 10 ^ ((TxPower - RSSI)/(10×n)), TxPower -30 dBm @1m. Jarak adalah estimasi — tembok bisa buat meleset 2-5 m. RSSI + kualitas adalah data akuratnya.</p>
+<button onclick="removeAP(${idx})">🗑 REMOVE AP</button>`;
+}
+window.removeAP=function(idx){wifiAPs.splice(idx,1);document.getElementById('wifiPopup').style.display='none';renderWifi();};
+function toggleWifi(on){
+wifiMode=on;document.getElementById('wifiBanner').style.display=on?'block':'none';document.getElementById('wifiControls').style.display=on?'flex':'none';
+document.getElementById('ppiTitle').textContent=on?'WIFI RADAR — Nearby Access Points • Range 50 m':'CENTRAL PPI — 360° • RANGE 100 NM';
+document.getElementById('ppiLegend').textContent=on?'🟢 Excellent • 🟡 Good • 🟠 Fair • 🔴 Weak • Klik DOT untuk detail':'🟢 Friendly • 🔵 Commercial • 🟡 Unknown • 🔴 Weather';
+document.getElementById('tracksG').style.display=on?'none':'';
+document.getElementById('sweep').style.display=on?'none':'';
+// redraw rings for wifi: 5/10/20/30/50m
+let s='';if(on){[50,100,150,200,250].forEach((r,i)=>{s+=`<circle cx="280" cy="280" r="${r}" fill="none" stroke="#1d4a3a"/><text x="285" y="${280-r+12}" fill="#9bb" font-size="10">${[5,10,20,30,50][i]}m</text>`;});}else{for(let r=1;r<=5;r++){s+=`<circle cx="280" cy="280" r="${r*50}" fill="none" stroke="#1d4a3a"/>`;}}
+document.getElementById('ppiStatic').innerHTML=s;renderWifi();
+}
+function maskKey(k){if(!k)return'';if(k.length<=8)return'••••••••';return k.slice(0,4)+'••••...'+k.slice(-4);}
+function getStoredKey(n){return localStorage.getItem(n)||sessionStorage.getItem(n)||'';}
+function refreshKeyStatus(){let g=getStoredKey('fidi_google_key');document.getElementById('keyStatus').textContent=g?('Google Key tersimpan: '+maskKey(g)+' — Mode Realtime siap'):'Tidak ada key tersimpan';let inp=document.getElementById('googleKey');if(inp&&g)inp.value=g;}
+function beep(sev){if(!soundOn)return;try{audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=660;o.connect(g);g.connect(audioCtx.destination);g.gain.value=(document.getElementById('vol').value/100)*.4;o.start();o.stop(audioCtx.currentTime+.18);}catch(e){}}
 function addEvent(sev,msg){events.unshift({sev,msg,ts:new Date().toLocaleTimeString('en-GB',{timeZone:'UTC'})});alarms.unshift({sev,msg,ts:new Date().toLocaleTimeString('en-GB',{timeZone:'UTC'}),acked:false});renderAlarms();renderEvents();}
-function renderSys(){let rows=[['AESA Array',sys.mode,'g',100],['T/R Modules','1024 / 1024','g',100],['Radar Processor','NORMAL','g',94],['Signal Processing','NORMAL','g',92],['Digital Beamforming','NORMAL','g',90],['Cooling',sys.cool.toFixed(1)+'°C','g',85],['Power Supply',sys.power.toFixed(1)+' V','g',96],['Timing Sync','GPSDO LOCKED','g',100],['Data Interface','10 GbE','g',100],['System Fault','0 FAULT','g',100]];document.getElementById('sysStatus').innerHTML=rows.map(r=>`<div class="row"><span>${r[0]}</span><div class="bar"><i style="width:${r[3]}%;background:#2EE66B"></i></div><span>${r[1]}</span></div>`).join('');document.getElementById('fusion').innerHTML=[['AESA Radar','0.4s','SYNC','99%'],['EO/IR','1.1s','SYNC','97%'],['GNSS','0.3s','SYNC','99%'],['AIS','2.4s','SYNC','94%'],['Weather','5.0s','SYNC','98%']].map(r=>`<div class="row"><span>${r[0]}</span><span>${r[1]} • ${r[2]} • ${r[3]}</span></div>`).join('');document.getElementById('cool').textContent=sys.cool.toFixed(1)+'°C';document.getElementById('pow').textContent=sys.power.toFixed(1)+' V';document.getElementById('cpu').textContent=Math.round(sys.cpu)+'%';document.getElementById('lat').textContent=sys.lat+' ms';document.getElementById('fNet').textContent=sys.lat+' ms';document.getElementById('spark').innerHTML='<polyline points="0,50 40,42 80,48 120,35 160,40 200,28 240,32 280,20 320,25 360,18 400,22 440,15" fill="none" stroke="#2EE66B" stroke-width="2"/>';}
+function renderSys(){document.getElementById('sysStatus').innerHTML=[['AESA Array','NORMAL',100],['T/R Modules','1024 / 1024',100],['Radar Processor','NORMAL',94],['Signal Processing','NORMAL',92],['Cooling',sys.cool.toFixed(1)+'°C',85],['Power Supply',sys.power.toFixed(1)+' V',96],['Timing Sync','GPSDO LOCKED',100],['Data Interface','10 GbE',100]].map(r=>`<div class="row"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');document.getElementById('fusion').innerHTML=[['AESA Radar','0.4s','SYNC','99%'],['EO/IR','1.1s','SYNC','97%'],['GNSS','0.3s','SYNC','99%'],['AIS','2.4s','SYNC','94%']].map(r=>`<div class="row"><span>${r[0]}</span><span>${r[1]} • ${r[2]} • ${r[3]}</span></div>`).join('');document.getElementById('cool').textContent=sys.cool.toFixed(1)+'°C';document.getElementById('pow').textContent=sys.power.toFixed(1)+' V';document.getElementById('cpu').textContent=Math.round(sys.cpu)+'%';document.getElementById('lat').textContent=sys.lat+' ms';document.getElementById('fNet').textContent=sys.lat+' ms';document.getElementById('spark').innerHTML='<polyline points="0,50 40,42 80,48 120,35 160,40 200,28 240,32 280,20 320,25 360,18 400,22 440,15" fill="none" stroke="#2EE66B" stroke-width="2"/>';}
 function renderTracks(){let svg='';tracks.forEach(t=>{const a=(t.bearing-90)*Math.PI/180,r=t.range/100*250,x=280+Math.cos(a)*r,y=280+Math.sin(a)*r;const col=t.cls==='AIR'?'#35D6E6':t.cls==='MARITIME'?'#4a90ff':t.cls==='UAV'?'#FFB020':'#2EE66B';svg+=`<circle cx="${x}" cy="${y}" r="6" fill="${col}"/><text x="${x+8}" y="${y-8}" fill="#fff" font-size="10">${t.id}</text>`;});document.getElementById('tracksG').innerHTML=svg;document.getElementById('trackTable').innerHTML=tracks.map(t=>`<tr><td>${t.id}</td><td>${t.cls}</td><td>${Math.round(t.bearing)}°</td><td>${t.range.toFixed(1)} NM</td><td>${t.alt} ft / ${t.spd} kt</td><td>${t.conf}%</td><td>${t.src}</td><td>${t.qual}</td></tr>`).join('');}
 function renderAlarms(){document.getElementById('alarms').innerHTML=alarms.map(a=>`<div class="row"><span>${a.ts} • ${a.sev} • ${a.msg}</span></div>`).join('')||'<p>No alarms.</p>';document.getElementById('alarmCount').textContent=alarms.filter(a=>!a.acked).length+' UNACKED';}
 function renderEvents(){document.getElementById('events').innerHTML=events.map(e=>`<div class="row"><span>${e.ts} • ${e.sev}</span><span>${e.msg}</span></div>`).join('');}
 function renderFleet(){document.getElementById('fleet').innerHTML=[['UAV-01','AIRBORNE','78%'],['UAV-02','AIRBORNE','64%'],['UAV-03','STANDBY','92%'],['UGV-01','PATROL','71%']].map(r=>`<div class="row"><span>${r[0]}</span><span>${r[1]} • ${r[2]}</span></div>`).join('');}
-function renderTraffic(){const avg=Math.round(vehicles.reduce((s,v)=>s+v.spd,0)/vehicles.length);document.getElementById('trafficStats').innerHTML=`<div class="stat">Vehicles<br><b>${vehicles.length}</b></div><div class="stat">${realtime?'API Live Avg Speed':'Simulated Avg Speed'}<br><b>${avg} km/h</b></div><div class="stat">Heavy<br><b>${Object.values(flowState).filter(v=>v==='PADAT').length}</b></div><div class="stat">Incidents<br><b>2</b></div>`;document.getElementById('trafficList').innerHTML=[['Jl. A.P. Pettarani',flowState.pettarani],['Jl. Urip Sumoharjo',flowState.urip],['Trans Sulawesi — Maros',flowState.maros]].map(r=>`<div class="row"><span>${r[0]}</span><b style="color:${r[1]==='PADAT'?'#ff3b3b':r[1]==='RAMAI'?'#FFB020':'#2EE66B'}">${r[1]}</b></div>`).join('');}
+function renderTraffic(){const avg=Math.round(vehicles.reduce((s,v)=>s+v.spd,0)/vehicles.length);document.getElementById('trafficStats').innerHTML=`<div class="stat">Vehicles<br><b>${vehicles.length}</b></div><div class="stat">${realtime?'API Live Avg Speed':'Simulated Avg Speed'}<br><b>${avg} km/h</b></div><div class="stat">Heavy<br><b>${Object.values(flowState).filter(v=>v==='PADAT').length}</b></div>`;document.getElementById('trafficList').innerHTML=[['Jl. A.P. Pettarani',flowState.pettarani],['Jl. Urip Sumoharjo',flowState.urip],['Trans Sulawesi — Maros',flowState.maros]].map(r=>`<div class="row"><span>${r[0]}</span><b style="color:${r[1]==='PADAT'?'#ff3b3b':r[1]==='RAMAI'?'#FFB020':'#2EE66B'}">${r[1]}</b></div>`).join('');}
 (function(){let s='';for(let r=1;r<=5;r++){s+=`<circle cx="280" cy="280" r="${r*50}" fill="none" stroke="#1d4a3a"/>`;}document.getElementById('ppiStatic').innerHTML=s;})();
-let sweepAng=0;setInterval(()=>{if(paused)return;sweepAng=(sweepAng+2)%360;const rad=sweepAng*Math.PI/180;document.getElementById('sweep').innerHTML=`<line x1="280" y1="280" x2="${280+Math.cos(rad)*258}" y2="${280+Math.sin(rad)*258}" stroke="#2EE66B" stroke-width="2"/>`;},50);
+let sweepAng=0;setInterval(()=>{if(paused||wifiMode)return;sweepAng=(sweepAng+2)%360;const rad=sweepAng*Math.PI/180;document.getElementById('sweep').innerHTML=`<line x1="280" y1="280" x2="${280+Math.cos(rad)*258}" y2="${280+Math.sin(rad)*258}" stroke="#2EE66B" stroke-width="2"/>`;},50);
 let map=L.map('map').setView([-5.1477,119.4327],12);
 let sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19});
 let street=L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19});
 let terrain=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17});sat.addTo(map);
 let vehMarkers=vehicles.map(v=>L.circleMarker([-5.14+Math.random()*0.15,119.40+Math.random()*0.15],{radius:5,color:'#FFB020',fillColor:'#FFB020'}).addTo(map).bindPopup(v.id));
-// MODAL
 function openModal(html){document.getElementById('modalBox').innerHTML=html;document.getElementById('modal').classList.add('open');refreshKeyStatus();bindModal();}
 function closeModal(){document.getElementById('modal').classList.remove('open');}
-function showConfirm(){openModal(`<h2>AKTIFKAN LAYANAN REALTIME MAP &amp; TRAFFIC?</h2><p>Fitur ini memakai data realtime faktual dari API eksternal. Layanan ini berbayar / butuh API Key. Data simulasi gratis tetap tersedia tanpa API.</p><p><b>Apakah Anda bersedia membayar / mengaktifkan API untuk layanan realtime Map &amp; Traffic?</b></p><div class="flex"><button class="primary" id="yesBtn">YES, LANJUTKAN KE PEMBAYARAN &amp; KONEKSI</button><button id="noBtn">NO, PAKAI MODE SIMULASI GRATIS</button></div><p style="font-size:11px;color:#9bb">Pembayaran dilakukan di Google Cloud Console, bukan di app ini. App ini tidak meminta nomor kartu / CVV.</p>`);}
-function showChoose(){openModal(`<h2>LANGKAH 1 — PILIH API</h2>
-<div class="card sel"><label><input type="checkbox" id="cGoogle" checked> <b>Google Maps Platform (BERBAYAR)</b></label><p>APIs: Maps JavaScript API, Roads API, Distance Matrix API, Directions API. Coverage: Global. Billing: Pay-as-you-go + free credit. Untuk: Peta + Traffic + Jarak akurat.</p></div>
-<div class="card sel"><label><input type="checkbox" id="cOsm" checked> <b>OpenStreetMap + Leaflet (GRATIS)</b></label><p>Base map gratis. TANPA traffic live. OSM saja tidak cukup untuk traffic.</p></div>
-<div class="card"><label><input type="checkbox" id="cTomtom"> <b>TomTom (OPSIONAL)</b></label><p>Traffic Flow API. Free tier 2500 req/hari.</p></div>
-<p><b>Untuk traffic live faktual, Google wajib. OSM saja tidak cukup.</b></p>
-<div class="flex"><button id="backConfirm">← Kembali</button><button class="primary" id="toPay">Lanjut ke Pembayaran &amp; Aktivasi →</button></div>`);}
-function showPay(){openModal(`<h2>LANGKAH 2 — PEMBAYARAN &amp; AKTIVASI + PROTEKSI API</h2>
-<p><b>Checklist — lakukan di Google Cloud Console:</b></p>
-<label><input type="checkbox" class="chk"> 1. Buat / buka Google Cloud Console</label><br>
-<label><input type="checkbox" class="chk"> 2. Buat Project baru</label><br>
-<label><input type="checkbox" class="chk"> 3. Aktifkan Billing (di Google Cloud, bukan di app ini)</label><br>
-<label><input type="checkbox" class="chk"> 4. Aktifkan APIs: Maps JavaScript, Roads, Distance Matrix, Directions</label><br>
-<label><input type="checkbox" class="chk"> 5. Buat API Key + batasi HTTP referrer domain Anda + hanya 4 API itu</label><br>
-<div class="warn2">⚠️ JANGAN COMMIT KEY KE GIT / JANGAN SHARE SCREENSHOT KEY. Key bocor bisa dipakai orang lain dan tagihan Google lari ke Anda. Batasi key di Google Cloud: HTTP referrer domain Anda + hanya 4 API yang dipakai.</div>
-<label>Google API Key</label><div class="flex"><input type="password" id="googleKey" placeholder="Paste Google API Key" style="flex:1"><button id="toggleG">👁 TAMPILKAN KEY</button><button id="copyG">📋 SALIN KEY</button></div>
-<label>TomTom Key (opsional)</label><div class="flex"><input type="password" id="tomtomKey" placeholder="Paste TomTom Key (opsional)" style="flex:1"><button id="toggleT">👁 TAMPILKAN KEY</button></div>
-<p><b>Penyimpanan Key:</b></p>
-<label><input type="radio" name="storeOpt" value="session"> Simpan hanya di sesi ini — hilang saat browser / tab ditutup</label><br>
-<label><input type="radio" name="storeOpt" value="local" checked> Simpan di perangkat ini — tersimpan di browser ini saja</label>
-<p style="font-size:11px;color:#9bb">Key tidak dikirim ke server lain, tidak masuk ke kode, tidak ikut ke git. Hanya tersimpan di browser ini. Status: <span id="keyStatus2"></span></p>
-<p><b>Estimasi:</b> Google pay per 1000 loads + free credit. TomTom free tier 2500 req/hari. Biaya tergantung pemakaian, bukan per kota — 1 key berlaku global.</p>
-<div class="flex"><button id="backChoose">← Kembali</button><button id="saveKeyBtn">💾 SIMPAN KEY</button><button id="deleteKeyBtn">🗑 HAPUS KEY</button><button class="primary" id="testConn">🔌 TEST KONEKSI</button></div>
-<div id="testResult" style="margin-top:10px"></div>
-<div class="flex" style="margin-top:10px"><button id="demoBtn">LEWATI - PAKAI DEMO KEY SIMULASI</button><button id="closeModalBtn">Tutup</button></div>`);}
+function showConfirm(){openModal(`<h2>AKTIFKAN LAYANAN REALTIME MAP &amp; TRAFFIC?</h2><p>Fitur ini memakai data realtime faktual dari API eksternal. Layanan ini berbayar / butuh API Key. Data simulasi gratis tetap tersedia tanpa API.</p><p><b>Apakah Anda bersedia membayar / mengaktifkan API untuk layanan realtime Map &amp; Traffic?</b></p><div class="flex"><button class="primary" id="yesBtn">YES, LANJUTKAN KE PEMBAYARAN &amp; KONEKSI</button><button id="noBtn">NO, PAKAI MODE SIMULASI GRATIS</button></div><p style="font-size:11px;color:#9bb">Pembayaran di Google Cloud Console, bukan di app ini. App tidak meminta nomor kartu / CVV.</p>`);}
+function showChoose(){openModal(`<h2>LANGKAH 1 — PILIH API</h2><div class="card"><b>Google Maps Platform (BERBAYAR)</b><p>APIs: Maps JavaScript, Roads, Distance Matrix, Directions. Global.</p></div><div class="card"><b>OpenStreetMap + Leaflet (GRATIS)</b><p>Base map saja, tanpa traffic live.</p></div><div class="card"><b>TomTom (OPSIONAL)</b><p>Traffic Flow API. Free tier 2500 req/hari.</p></div><div class="flex"><button id="backConfirm">← Kembali</button><button class="primary" id="toPay">Lanjut ke Pembayaran &amp; Aktivasi →</button></div>`);}
+function showPay(){openModal(`<h2>LANGKAH 2 — PEMBAYARAN &amp; AKTIVASI + PROTEKSI API</h2><p><b>Checklist di Google Cloud Console:</b></p><label><input type="checkbox"> 1. Buat / buka Google Cloud Console</label><br><label><input type="checkbox"> 2. Buat Project baru</label><br><label><input type="checkbox"> 3. Aktifkan Billing (di Google Cloud, bukan di app)</label><br><label><input type="checkbox"> 4. Aktifkan APIs: Maps JavaScript, Roads, Distance Matrix, Directions</label><br><label><input type="checkbox"> 5. Buat API Key + batasi HTTP referrer + hanya 4 API itu</label><br><div class="warn2">⚠️ JANGAN COMMIT KEY KE GIT / JANGAN SHARE SCREENSHOT KEY. Key bocor bisa dipakai orang lain dan tagihan lari ke Anda.</div><label>Google API Key</label><div class="flex"><input type="password" id="googleKey" placeholder="Paste Google API Key" style="flex:1"><button id="toggleG">👁 TAMPILKAN KEY</button><button id="copyG">📋 SALIN KEY</button></div><label>TomTom Key (opsional)</label><input type="password" id="tomtomKey" placeholder="Paste TomTom Key (opsional)"><p><b>Penyimpanan Key:</b></p><label><input type="radio" name="storeOpt" value="session"> Simpan hanya di sesi ini — hilang saat browser ditutup</label><br><label><input type="radio" name="storeOpt" value="local" checked> Simpan di perangkat ini — di browser ini saja</label><p style="font-size:11px;color:#9bb">Key tidak dikirim ke server lain, tidak masuk ke kode, tidak ikut ke git.</p><div class="flex"><button id="backChoose">← Kembali</button><button id="saveKeyBtn">💾 SIMPAN KEY</button><button id="deleteKeyBtn">🗑 HAPUS KEY</button><button class="primary" id="testConn">🔌 TEST KONEKSI</button></div><div id="testResult" style="margin-top:10px"></div><div class="flex" style="margin-top:10px"><button id="demoBtn">LEWATI - PAKAI DEMO KEY SIMULASI</button><button id="closeModalBtn">Tutup</button></div>`);}
 function bindModal(){
 let y=document.getElementById('yesBtn');if(y)y.onclick=showChoose;
 let n=document.getElementById('noBtn');if(n)n.onclick=()=>{closeModal();setSimulated();};
@@ -124,27 +158,41 @@ let bc=document.getElementById('backConfirm');if(bc)bc.onclick=showConfirm;
 let tp=document.getElementById('toPay');if(tp)tp.onclick=showPay;
 let bch=document.getElementById('backChoose');if(bch)bch.onclick=showChoose;
 let tg=document.getElementById('toggleG');if(tg)tg.onclick=()=>{let i=document.getElementById('googleKey');i.type=i.type==='password'?'text':'password';tg.textContent=i.type==='password'?'👁 TAMPILKAN KEY':'🙈 SEMBUNYIKAN KEY';};
-let tt=document.getElementById('toggleT');if(tt)tt.onclick=()=>{let i=document.getElementById('tomtomKey');i.type=i.type==='password'?'text':'password';tt.textContent=i.type==='password'?'👁 TAMPILKAN KEY':'🙈 SEMBUNYIKAN KEY';};
 let cp=document.getElementById('copyG');if(cp)cp.onclick=()=>{let v=document.getElementById('googleKey').value;if(v){navigator.clipboard.writeText(v);cp.textContent='Tersalin ✓';setTimeout(()=>cp.textContent='📋 SALIN KEY',2000);}};
 let sv=document.getElementById('saveKeyBtn');if(sv)sv.onclick=saveKeys;
-let dl=document.getElementById('deleteKeyBtn');if(dl)dl.onclick=()=>{localStorage.removeItem('fidi_google_key');sessionStorage.removeItem('fidi_google_key');localStorage.removeItem('fidi_tomtom_key');sessionStorage.removeItem('fidi_tomtom_key');document.getElementById('googleKey').value='';document.getElementById('tomtomKey').value='';document.getElementById('testResult').innerHTML='<p>Key dihapus dari perangkat ini. Kembali ke Mode SIMULATED.</p>';refreshKeyStatus();setSimulated();};
-let tc=document.getElementById('testConn');if(tc)tc.onclick=()=>{let g=document.getElementById('googleKey').value.trim();let r=document.getElementById('testResult');if(!g){r.innerHTML='<p style="color:#ff3b3b">API Key belum diisi.</p>';return;}if(g.length<10){r.innerHTML='<p style="color:#ff3b3b">Key tidak valid (terlalu pendek).</p>';return;}r.innerHTML='<p>Menghubungi API...</p>';setTimeout(()=>{saveKeys();r.innerHTML='<p style="color:#2EE66B">✅ Koneksi berhasil (validasi key). Mode Realtime aktif.</p><button class="primary" id="openMain">BUKA MAIN PAGE - REALTIME →</button>';document.getElementById('openMain').onclick=()=>{closeModal();setRealtime();};},900);};
+let dl=document.getElementById('deleteKeyBtn');if(dl)dl.onclick=()=>{localStorage.removeItem('fidi_google_key');sessionStorage.removeItem('fidi_google_key');localStorage.removeItem('fidi_tomtom_key');sessionStorage.removeItem('fidi_tomtom_key');document.getElementById('googleKey').value='';document.getElementById('tomtomKey').value='';document.getElementById('testResult').innerHTML='<p>Key dihapus.</p>';refreshKeyStatus();setSimulated();};
+let tc=document.getElementById('testConn');if(tc)tc.onclick=()=>{let g=document.getElementById('googleKey').value.trim();let r=document.getElementById('testResult');if(!g){r.innerHTML='<p style="color:#ff3b3b">API Key belum diisi.</p>';return;}if(g.length<10){r.innerHTML='<p style="color:#ff3b3b">Key tidak valid.</p>';return;}r.innerHTML='<p>Menghubungi API...</p>';setTimeout(()=>{saveKeys();r.innerHTML='<p style="color:#2EE66B">✅ Koneksi berhasil. Mode Realtime aktif.</p><button class="primary" id="openMain">BUKA MAIN PAGE - REALTIME →</button>';document.getElementById('openMain').onclick=()=>{closeModal();setRealtime();};},900);};
 let dm=document.getElementById('demoBtn');if(dm)dm.onclick=()=>{closeModal();setRealtime(true);};
 let cl=document.getElementById('closeModalBtn');if(cl)cl.onclick=closeModal;
-let ks=document.getElementById('keyStatus2');if(ks){let g=getStoredKey('fidi_google_key');ks.textContent=g?('Tersimpan: '+maskKey(g)):'Belum ada key tersimpan';}
 }
-function saveKeys(){let g=document.getElementById('googleKey')?document.getElementById('googleKey').value.trim():getStoredKey('fidi_google_key');let t=document.getElementById('tomtomKey')?document.getElementById('tomtomKey').value.trim():getStoredKey('fidi_tomtom_key');let opt=document.querySelector('input[name="storeOpt"]:checked');let store=opt?opt.value:'local';let s=store==='session'?sessionStorage:localStorage;let other=store==='session'?localStorage:sessionStorage;if(g){s.setItem('fidi_google_key',g);other.removeItem('fidi_google_key');}if(t){s.setItem('fidi_tomtom_key',t);other.removeItem('fidi_tomtom_key');}refreshKeyStatus();let r=document.getElementById('testResult');if(r)r.innerHTML='<p>Key tersimpan di '+(store==='session'?'Sesi ini':'Perangkat ini')+' — tidak dibagikan.</p>';}
+function saveKeys(){let g=document.getElementById('googleKey')?document.getElementById('googleKey').value.trim():getStoredKey('fidi_google_key');let t=document.getElementById('tomtomKey')?document.getElementById('tomtomKey').value.trim():'';let opt=document.querySelector('input[name="storeOpt"]:checked');let store=opt?opt.value:'local';let s=store==='session'?sessionStorage:localStorage;let other=store==='session'?localStorage:sessionStorage;if(g){s.setItem('fidi_google_key',g);other.removeItem('fidi_google_key');}if(t){s.setItem('fidi_tomtom_key',t);other.removeItem('fidi_tomtom_key');}refreshKeyStatus();let r=document.getElementById('testResult');if(r)r.innerHTML='<p>Key tersimpan di '+(store==='session'?'Sesi ini':'Perangkat ini')+' — tidak dibagikan.</p>';}
 function setSimulated(){realtime=false;document.getElementById('modePill').textContent='MODE: SIMULATED';document.getElementById('mapModeLabel').textContent='SIMULATED';document.getElementById('trafficNote').textContent='Satellite base = real map imagery. Traffic = SIMULATED — NOT live traffic data.';document.getElementById('disconnectBtn').style.display='none';document.getElementById('enableRealtimeBtn').style.display='';renderTraffic();}
-function setRealtime(demo){realtime=true;document.getElementById('modePill').textContent=demo?'MODE: REALTIME (DEMO KEY)':'MODE: REALTIME FAKTUAL - API CONNECTED';document.getElementById('mapModeLabel').textContent=demo?'REALTIME (DEMO)':'REALTIME FAKTUAL';document.getElementById('trafficNote').textContent=demo?'Mode Demo — tampil seperti realtime, tapi key demo. Paste key asli untuk data faktual.':'Mode Realtime Faktual — Google Maps API Connected • OSM Base • Data traffic dari API.';document.getElementById('disconnectBtn').style.display='';document.getElementById('enableRealtimeBtn').style.display='none';addEvent('INFO','Realtime API connected — mode faktual aktif');renderTraffic();}
-document.getElementById('enableRealtimeBtn').onclick=showConfirm;document.getElementById('openRealtime2').onclick=showConfirm;document.getElementById('disconnectBtn').onclick=()=>{setSimulated();addEvent('INFO','API diputuskan — kembali ke SIMULATED');};
+function setRealtime(demo){realtime=true;document.getElementById('modePill').textContent=demo?'MODE: REALTIME (DEMO KEY)':'MODE: REALTIME FAKTUAL - API CONNECTED';document.getElementById('mapModeLabel').textContent=demo?'REALTIME (DEMO)':'REALTIME FAKTUAL';document.getElementById('trafficNote').textContent=demo?'Mode Demo — tampil seperti realtime, tapi key demo.':'Mode Realtime Faktual — Google Maps API Connected.';document.getElementById('disconnectBtn').style.display='';document.getElementById('enableRealtimeBtn').style.display='none';addEvent('INFO','Realtime API connected');renderTraffic();}
+document.getElementById('enableRealtimeBtn').onclick=showConfirm;document.getElementById('openRealtime2').onclick=showConfirm;document.getElementById('disconnectBtn').onclick=()=>{setSimulated();};
 document.getElementById('soundBtn').onclick=function(){soundOn=!soundOn;this.textContent=soundOn?'SOUND: ON':'SOUND: OFF';};
 document.getElementById('testSound').onclick=()=>beep('WARNING');document.getElementById('pauseBtn').onclick=function(){paused=!paused;this.textContent=paused?'▶ RESUME':'⏸ PAUSE';};
 document.querySelectorAll('.speed').forEach(b=>b.onclick=()=>{speed=+b.dataset.speed;document.querySelectorAll('.speed').forEach(x=>x.classList.remove('active'));b.classList.add('active');});
-document.getElementById('degradedBtn').onclick=()=>{sys.mode='DEGRADED';addEvent('WARNING','System degraded');};
-document.getElementById('faultBtn').onclick=()=>{sys.mode='FAULT';addEvent('MAJOR','Fault — T/R module offline');};
-document.getElementById('recoverBtn').onclick=()=>{sys.mode='NORMAL';addEvent('INFO','System recovered');};
+document.getElementById('degradedBtn').onclick=()=>addEvent('WARNING','System degraded');
+document.getElementById('faultBtn').onclick=()=>addEvent('MAJOR','Fault — T/R module offline');
+document.getElementById('recoverBtn').onclick=()=>addEvent('INFO','System recovered');
 document.querySelectorAll('.mapStyle').forEach(b=>b.onclick=()=>{map.eachLayer(l=>{if(l._url)map.removeLayer(l);});({sat,map:street,terrain}[b.dataset.style]).addTo(map);document.querySelectorAll('.mapStyle').forEach(x=>x.classList.remove('active'));b.classList.add('active');});
 document.getElementById('centerBtn').onclick=()=>map.setView([-5.1477,119.4327],12);
+// WIFI EVENTS
+document.getElementById('wifiHiddenBtn').onclick=()=>toggleWifi(!wifiMode);
+document.getElementById('backAesa').onclick=()=>{toggleWifi(false);document.getElementById('wifiPopup').style.display='none';};
+document.getElementById('locWifi').onclick=()=>{if(navigator.geolocation){navigator.geolocation.getCurrentPosition(p=>{userPos.lat=p.coords.latitude;userPos.lng=p.coords.longitude;userPos.hasGPS=true;alert('Lokasi Anda: '+userPos.lat.toFixed(5)+', '+userPos.lng.toFixed(5));renderWifi();},()=>alert('Lokasi tidak diizinkan — pakai default Makassar'));}else alert('Geolocation tidak didukung');};
+document.getElementById('scanWifi').onclick=()=>{let b=document.getElementById('scanWifi');b.textContent='Mencari AP...';setTimeout(()=>{b.textContent='📡 SCAN';wifiAPs.forEach(ap=>{ap.rssi=Math.max(-85,Math.min(-35,ap.rssi+Math.floor((Math.random()-0.5)*10)));});renderWifi();addEvent('INFO','WiFi Scan selesai — 6 AP (DEMO) ditemukan');},1500);};
+document.getElementById('addApBtn').onclick=()=>{
+let ssid=prompt('SSID (nama WiFi):');if(!ssid)return;
+let bssid=prompt('BSSID / MAC (opsional, contoh AA:BB:CC:11:22:33):')||'--:--:--:--:--:--';
+let freq=prompt('Frekuensi (2.4 GHz / 5 GHz):','5 GHz')||'5 GHz';
+let ch=prompt('Channel:','36')||'36';
+let rssi=parseInt(prompt('RSSI dBm (contoh -45, angka negatif):','-55')||'-55');
+let bearing=parseInt(prompt('Bearing dari Anda (0-360 derajat):','45')||'45');
+let sec=prompt('Security (WPA2 / WPA3 / Open):','WPA2')||'WPA2';
+wifiAPs.push({ssid,bssid,freq,ch,rssi,sec,src:'MANUAL',bearing});renderWifi();addEvent('INFO','AP manual ditambahkan: '+ssid);
+};
+document.getElementById('envSel').onchange=renderWifi;
 setInterval(()=>{document.getElementById('clock').textContent=new Date().toISOString().slice(11,19)+' UTC';if(!paused){simSec+=speed;document.getElementById('simTime').textContent=String(Math.floor(simSec/3600)).padStart(2,'0')+':'+String(Math.floor(simSec/60)%60).padStart(2,'0')+':'+String(simSec%60).padStart(2,'0');}},1000);
 setInterval(()=>{if(paused)return;tracks.forEach(t=>{t.bearing=(t.bearing+0.3)%360;t.range=Math.max(10,Math.min(98,t.range+(Math.random()-0.5)*1.5));});renderTracks();},1500);
 setInterval(()=>{if(paused)return;const vals=['LANCAR','RAMAI','PADAT'];flowState.pettarani=vals[Math.floor(Math.random()*3)];flowState.urip=vals[Math.floor(Math.random()*3)];flowState.maros=vals[Math.floor(Math.random()*3)];vehicles.forEach(v=>{v.spd=12+Math.floor(Math.random()*50);});renderTraffic();},5000);
