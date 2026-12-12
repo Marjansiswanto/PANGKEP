@@ -12,93 +12,37 @@
             height: 100vh; margin: 0; text-align: center; padding: 20px; box-sizing: border-box;
             background-image: linear-gradient(rgba(0, 255, 204, 0.03) 1px, transparent 1px); background-size: 100% 3px;
         }
-        .loader { 
-            border: 4px solid #1a334d; border-top: 4px solid #00ffcc; border-radius: 50%; 
-            width: 50px; height: 50px; animation: spin 1s linear infinite; margin-bottom: 20px; 
-        }
-        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
-        h1 { letter-spacing: 3px; margin-bottom: 10px; font-size: 24px; }
-        p { color: #5a7a90; font-size: 14px; margin-bottom: 30px; max-width: 300px; line-height: 1.5;}
+        h1 { letter-spacing: 3px; margin-bottom: 10px; font-size: 22px; }
+        p { color: #5a7a90; font-size: 13px; margin-bottom: 25px; max-width: 320px; line-height: 1.5;}
         
-        .btn { 
+        .btn-start { 
             background: rgba(0, 255, 204, 0.1); border: 2px solid #00ffcc; color: #00ffcc; 
-            padding: 12px 24px; font-size: 16px; font-family: 'Share Tech Mono', monospace; 
+            padding: 15px 30px; font-size: 18px; font-family: 'Share Tech Mono', monospace; 
             cursor: pointer; border-radius: 8px; text-transform: uppercase; font-weight: bold;
-            display: none; margin-bottom: 15px; width: 100%; max-width: 300px;
+            margin-bottom: 30px; width: 100%; max-width: 300px;
+            box-shadow: 0 0 15px rgba(0,255,204,0.2);
         }
-        .btn:active { background: #00ffcc; color: #050a0f; }
-        .btn-warn { border-color: #ffaa00; color: #ffaa00; background: rgba(255,170,0,0.1); display: block; margin-bottom: 30px;}
-        .btn-warn:active { background: #ffaa00; color: #050a0f; }
-        .status-box { border: 1px dashed #ff3333; background: rgba(255, 51, 51, 0.1); padding: 15px; border-radius: 8px; max-width: 300px; margin-bottom: 20px; display: none; }
-        .status-title { color: #ff3333; font-size: 18px; font-weight: bold; margin-bottom: 5px; }
-        .status-desc { color: #fff; font-size: 12px; line-height: 1.4; }
+        .btn-start:active { background: #00ffcc; color: #050a0f; }
+
+        .instruction-box { border: 1px solid #ffaa00; background: rgba(255, 170, 0, 0.05); padding: 15px; border-radius: 8px; max-width: 300px; text-align: left; }
+        .instruction-title { color: #ffaa00; font-size: 14px; font-weight: bold; margin-bottom: 8px; text-align: center;}
+        .instruction-step { color: #fff; font-size: 12px; line-height: 1.5; margin-bottom: 5px; }
     </style>
 </head>
 <body>
 
-    <!-- TAMPILAN LOADING -->
-    <div id="loadingUI">
-        <div class="loader"></div>
-        <h1>MENCARI SINYAL...</h1>
-        <p>Menghubungkan ke Terminal Komando Lokal (Termux)</p>
+    <h1>DCS COMMAND</h1>
+    <p>Gunakan tombol di bawah untuk membuka layar Radar Lokal (Termux).</p>
+    
+    <!-- TOMBOL LANGSUNG KE RADAR -->
+    <button class="btn-start" onclick="window.location.href='http://localhost:8080/radar.html'">LAUNCH RADAR</button>
+
+    <div class="instruction-box">
+        <div class="instruction-title">⚠ JIKA LAYAR ERROR "SITE CAN'T BE REACHED"</div>
+        <div class="instruction-step">1. Tekan tombol Home HP Anda.</div>
+        <div class="instruction-step">2. Ketuk Widget Termux <b>[Start_Radar]</b> di layar utama.</div>
+        <div class="instruction-step">3. Buka kembali browser ini, lalu klik <b>LAUNCH RADAR</b> lagi.</div>
     </div>
 
-    <!-- TAMPILAN JIKA SERVER OFFLINE -->
-    <div id="offlineUI" style="display: none;">
-        <div class="status-box">
-            <div class="status-title">⚠ SERVER OFFLINE</div>
-            <div class="status-desc">Sistem tidak dapat menemukan server Termux di latar belakang.</div>
-        </div>
-        
-        <p><b>LANGKAH PERBAIKAN:</b><br>1. Tekan tombol kuning di bawah untuk memunculkan instruksi.<br>2. Buka Widget Termux [Start_Radar].<br>3. Kembali ke sini dan tekan Refresh.</p>
-        
-        <!-- Tombol trik untuk memancing pengguna membuka widget -->
-        <button class="btn btn-warn" onclick="alert('Silakan minimize browser, buka layar utama HP, dan ketuk Widget [Start_Radar] Termux. Setelah layar hitam Termux muncul, kembali ke sini dan tekan COBA LAGI.')">BUKA WIDGET TERMUX</button>
-        
-        <button class="btn" onclick="checkServer()" style="display:block; border-color: #00ffcc; color: #00ffcc;">COBA LAGI (REFRESH)</button>
-    </div>
-
-    <script>
-        const LOCAL_RADAR_URL = 'http://localhost:8080/radar.html';
-
-        async function checkServer() {
-            document.getElementById('loadingUI').style.display = 'block';
-            document.getElementById('offlineUI').style.display = 'none';
-
-            try {
-                // Kita coba tembak server lokal (dengan timeout 3 detik)
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), 3000);
-
-                // Gunakan mode 'no-cors' untuk menembus blokir Mixed Content sementara
-                // Kita tidak butuh datanya, kita hanya butuh tahu apakah server merespons
-                await fetch('http://localhost:8080/wifi_targets.json', { 
-                    signal: controller.signal,
-                    mode: 'no-cors' 
-                });
-                
-                clearTimeout(timeoutId);
-
-                // Jika berhasil sampai sini, server kemungkinan besar HIDUP
-                document.getElementById('loadingUI').innerHTML = `
-                    <h1 style="color:#00ffcc;">SERVER DITEMUKAN!</h1>
-                    <p style="color:#00ffcc;">Mengalihkan ke Radar Taktis...</p>
-                `;
-                
-                // Lempar ke halaman radar
-                setTimeout(() => {
-                    window.location.href = LOCAL_RADAR_URL;
-                }, 1000);
-
-            } catch (error) {
-                // Jika error (Server MATI atau diblokir browser)
-                document.getElementById('loadingUI').style.display = 'none';
-                document.getElementById('offlineUI').style.display = 'block';
-            }
-        }
-
-        // Jalankan pengecekan saat halaman dimuat
-        window.onload = checkServer;
-    </script>
 </body>
 </html>
