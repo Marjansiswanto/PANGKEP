@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#02070d">
 <title>LOGOS GRAPHOS — IS-HF/IS-HS V3.0</title>
+  <link rel="manifest" href="manifest.json">
 <style>
   /* ============================================================
      GLOBAL RESET & DARK THEME
@@ -702,5 +703,14 @@ setInterval(() => {
 }, 3000);
 
 </script>
+  <script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js')
+        .then(registration => console.log('PWA ServiceWorker registered:', registration))
+        .catch(error => console.log('PWA ServiceWorker registration failed:', error));
+    });
+  }
+  </script>
 </body>
 </html>
