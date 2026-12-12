@@ -6,11 +6,13 @@
 <title>DCS - Drone Command System</title>
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
   :root {
     --bg: #050a0f; --panel-bg: rgba(10, 20, 30, 0.85); --primary: #00ffcc; 
     --secondary: #1a334d; --warn: #ffaa00; --crit: #ff3333; --text-muted: #5a7a90;
     --font: 'Share Tech Mono', monospace;
   }
+
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
     background-color: var(--bg); color: var(--primary); font-family: var(--font);
@@ -18,11 +20,13 @@
     grid-template-rows: 50px 1fr 180px; gap: 10px; padding: 10px; overflow: hidden;
     background-image: linear-gradient(rgba(0, 255, 204, 0.03) 1px, transparent 1px); background-size: 100% 3px;
   }
+
   .panel { background: var(--panel-bg); border: 1px solid var(--secondary); padding: 10px; display: flex; flex-direction: column; position: relative; overflow-y: auto; }
   .panel::-webkit-scrollbar { width: 4px; }
   .panel::-webkit-scrollbar-thumb { background: var(--secondary); }
   .panel::before { content: ''; position: absolute; top: 0; left: 0; width: 10px; height: 10px; border-top: 2px solid var(--primary); border-left: 2px solid var(--primary); pointer-events: none;}
   .panel::after { content: ''; position: absolute; bottom: 0; right: 0; width: 10px; height: 10px; border-bottom: 2px solid var(--primary); border-right: 2px solid var(--primary); pointer-events: none;}
+
   h2 { font-size: 13px; letter-spacing: 2px; border-bottom: 1px solid var(--secondary); padding-bottom: 5px; margin-bottom: 8px; display: flex; justify-content: space-between; }
   .sub-h2 { font-size: 11px; color: var(--warn); border-bottom: 1px dashed var(--secondary); padding-bottom: 3px; margin-top: 10px; margin-bottom: 5px;}
   header { grid-column: span 3; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--secondary); padding: 0 10px; }
@@ -31,33 +35,34 @@
   .header-data { display: flex; gap: 20px; font-size: 13px; align-items: center;}
   .blink { animation: blink 1s infinite alternate; }
   @keyframes blink { from { opacity: 0.4; } to { opacity: 1; } }
+
   .data-row { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; border-bottom: 1px dotted #1a334d; }
   .data-val { color: #fff; font-weight: bold; font-family: var(--font); }
   .bar-container { width: 100%; height: 4px; background: var(--secondary); margin-top: 2px; margin-bottom: 6px; }
   .bar-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.5s; }
+
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
   .sensor-box { border: 1px solid var(--secondary); padding: 3px 5px; font-size: 10px; text-align: center; }
   .weapon-box { border: 1px solid var(--secondary); padding: 4px; font-size: 11px; display: flex; justify-content: space-between; align-items: center;}
-  
+
   .center-panel { grid-column: 2; grid-row: 2; padding: 0; overflow: hidden; display: flex; flex-direction: column;}
-  .view-toggles { position: absolute; top: 10px; right: 10px; z-index: 20; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: 350px;}
-  .btn-toggle { background: rgba(0, 0, 0, 0.7); border: 1px solid var(--primary); color: var(--primary); padding: 5px 10px; font-family: var(--font); font-size: 10px; cursor: pointer; text-transform: uppercase; transition: all 0.2s; text-decoration: none; display: inline-block;}
+  .view-toggles { position: absolute; top: 10px; right: 10px; z-index: 20; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: 300px;}
+  .btn-toggle { background: rgba(0, 0, 0, 0.7); border: 1px solid var(--primary); color: var(--primary); padding: 5px 10px; font-family: var(--font); font-size: 10px; cursor: pointer; text-transform: uppercase; transition: all 0.2s; }
   .btn-toggle.active { background: var(--primary); color: var(--bg); }
   .btn-scan { border-color: var(--warn); color: var(--warn); }
   .btn-scan.scanning { background: var(--warn); color: var(--bg); animation: pulseScan 1s infinite; }
-  .btn-start-local { border-color: var(--crit); color: var(--crit); font-weight: bold; animation: pulseRec 1.5s infinite; }
-  .btn-beep { border-color: #ffaa00; color: #ffaa00; }
-  @keyframes pulseRec { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+  @keyframes pulseScan { 0% { opacity: 0.7; } 50% { opacity: 1; } 100% { opacity: 0.7; } }
 
+  /* RADAR VIEW */
   .radar-view { position: absolute; width: 100%; height: 100%; background: radial-gradient(circle, #0a1520 0%, #050a0f 100%); background-image: linear-gradient(var(--secondary) 1px, transparent 1px), linear-gradient(90deg, var(--secondary) 1px, transparent 1px); background-size: 40px 40px; transition: opacity 0.3s; }
   .radar-sweep { position: absolute; top: 50%; left: 50%; width: 200%; height: 200%; background: conic-gradient(from 0deg, transparent 0deg, transparent 320deg, rgba(0, 255, 204, 0.15) 360deg); transform-origin: 0 0; transform: translate(-50%, -50%); animation: sweep 4s linear infinite; border-radius: 50%; }
   @keyframes sweep { to { transform: translate(-50%, -50%) rotate(360deg); } }
   
   .target-blip { position: absolute; width: 8px; height: 8px; background: var(--warn); border-radius: 50%; transform: translate(-50%, -50%); box-shadow: 0 0 10px var(--warn); cursor: pointer; animation: blipPulse 2s infinite alternate; }
-  .target-blip:hover { z-index: 100; transform: translate(-50%, -50%) scale(1.5); }
-  @keyframes blipPulse { 0% { opacity: 0.5; } 100% { opacity: 1; } }
+  .target-blip:hover { background: var(--crit); box-shadow: 0 0 15px var(--crit); z-index: 100; }
+  @keyframes blipPulse { 0% { opacity: 0.5; } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1.5); } }
   .blip-label { position: absolute; font-size: 9px; color: var(--warn); white-space: nowrap; top: 10px; left: 10px; pointer-events: none; text-shadow: 1px 1px 2px #000; }
-  
+
   .target-info-panel { position: absolute; bottom: 20px; left: 20px; width: 290px; background: rgba(5, 10, 15, 0.95); border: 1px solid var(--warn); padding: 10px; z-index: 50; display: none; box-shadow: 0 0 20px rgba(255, 170, 0, 0.2); }
   .target-info-panel.active { display: block; }
   .target-info-panel h3 { color: var(--warn); font-size: 12px; margin-bottom: 6px; border-bottom: 1px dashed var(--warn); padding-bottom: 4px; display: flex; justify-content: space-between;}
@@ -65,6 +70,7 @@
   .target-info-panel .info-row { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 3px; color: #fff; }
   .target-info-panel .info-row span:first-child { color: var(--text-muted); }
 
+  /* CAMERA VIEW */
   .camera-view { position: absolute; width: 100%; height: 100%; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 10; overflow: hidden; cursor: crosshair; }
   .camera-view.active { opacity: 1; pointer-events: auto; }
   .camera-feed { width: 100%; height: 100%; object-fit: cover; filter: grayscale(100%) sepia(100%) hue-rotate(70deg) contrast(150%) brightness(1.2); pointer-events: none; }
@@ -76,13 +82,13 @@
   .reticle-center { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; background: var(--crit); transform: translate(-50%, -50%); border-radius: 50%; transition: background 0.2s; }
   .dynamic-reticle.locked::before, .dynamic-reticle.locked::after { border-color: var(--warn); }
   .dynamic-reticle.locked .reticle-center { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
-  
   #flashOverlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #fff; opacity: 0; pointer-events: none; z-index: 9999; transition: opacity 0.05s ease-out; }
   .hud-text { position: absolute; color: var(--primary); font-size: 12px; text-shadow: 1px 1px 2px #000; }
   .hud-tl { top: 20px; left: 20px; } .hud-tr { top: 20px; right: 20px; color: var(--crit); font-weight: bold; }
   .hud-bl { bottom: 20px; left: 20px; } .hud-br { bottom: 20px; right: 20px; text-align: right; }
   .aim-data { font-size: 14px; color: var(--warn); line-height: 1.4; margin-bottom: 5px; }
 
+  /* BOTTOM PANEL */
   .bottom-panel { grid-column: span 3; grid-row: 3; }
   .log-container { overflow-y: auto; font-size: 12px; line-height: 1.5; }
   .log-container::-webkit-scrollbar { width: 5px; }
@@ -94,13 +100,15 @@
     body { grid-template-columns: 1fr; grid-template-rows: 50px auto auto auto 200px; height: auto; overflow: auto; }
     header, .left-panel, .center-panel, .right-panel, .bottom-panel { grid-column: 1; }
     header { grid-row: 1; } .left-panel { grid-row: 2; height: 450px; }
-    .center-panel { grid-row: 3; height: 450px; } .right-panel { grid-row: 4; height: 450px; }
+    .center-panel { grid-row: 3; height: 400px; } .right-panel { grid-row: 4; height: 450px; }
     .bottom-panel { grid-row: 5; height: 200px; } .header-data { display: none; }
   }
 </style>
 </head>
 <body>
+
   <div id="flashOverlay"></div>
+
   <header>
     <div style="display: flex; align-items: center;">
         <div class="logo">DCS <span>//</span> COMMAND</div>
@@ -108,8 +116,7 @@
     </div>
     <div class="header-data">
       <div>AO: <span id="aoDisplay" style="color:#fff">WAITING GPS...</span></div>
-      <!-- INDIKATOR STATUS SERVER -->
-      <div>SRV: <span id="serverStatus" style="color:var(--crit); font-weight:bold;">OFFLINE</span></div>
+      <div>LINK-16: <span class="blink" style="color:var(--primary)">SECURE</span></div>
       <div id="clock" style="color:#fff;">00:00:00 ZULU</div>
     </div>
   </header>
@@ -133,23 +140,14 @@
       <div class="sensor-box" style="color:var(--primary)">EO/IR: ACTIVE</div>
       <div class="sensor-box" style="color:var(--primary)">SAR: SCAN</div>
     </div>
-    <div class="sub-h2" style="margin-top: 15px; color: var(--primary);">SPECTRUM TARGETS (WIFI)</div>
-    <div id="wifi-list" style="font-size: 11px; max-height: 150px; overflow-y: auto;">
-       <div style="color: var(--text-muted); font-style: italic;">Menunggu data Termux...</div>
-    </div>
   </div>
 
   <!-- PANEL TENGAH: RADAR & KAMERA -->
   <div class="panel center-panel">
     <div class="view-toggles">
       <button class="btn-toggle active" id="btnRadar">RADAR</button>
-      <!-- TOMBOL START SERVER -->
-      <a href="termux://start-radar" class="btn-toggle btn-start-local">START LOCAL SERVER</a>
-      
       <button class="btn-toggle btn-scan" id="btnScan">INIT REAL SCAN</button>
       <button class="btn-toggle rec" id="btnOptics">ACTIVATE OPTICS</button>
-      <button class="btn-toggle btn-beep" id="btnTestBeep">TEST BEEP</button>
-      
       <button class="btn-toggle rec" id="btnRecord" style="display:none;">● REC</button>
       <button class="btn-toggle lock-btn" id="btnLock" style="display:none;">LOCK</button>
       <button class="btn-toggle fire-btn" id="btnFire" style="display:none;">FIRE</button>
@@ -217,9 +215,11 @@
   const logContainer = document.getElementById('log-container');
   function addLog(text, type) {
     const timeStr = new Date().toISOString().slice(11, 19);
-    const entry = document.createElement('div'); entry.className = 'log-entry';
+    const entry = document.createElement('div');
+    entry.className = 'log-entry';
     entry.innerHTML = `<span class="log-time">[${timeStr}]</span> <span class="log-${type}">${text}</span>`;
-    logContainer.appendChild(entry); logContainer.scrollTop = logContainer.scrollHeight;
+    logContainer.appendChild(entry);
+    logContainer.scrollTop = logContainer.scrollHeight;
     if (logContainer.children.length > 30) logContainer.removeChild(logContainer.firstChild);
   }
 
@@ -229,48 +229,58 @@
     document.getElementById('hale-tas').textContent = Math.floor(310 + (Math.random() * 10 - 5)) + ' KT';
     document.getElementById('combat-alt').textContent = Math.floor(24100 + (Math.random() * 100 - 50)).toLocaleString() + ' FT';
     document.getElementById('combat-spd').textContent = Math.floor(240 + (Math.random() * 15 - 7.5)) + ' KT';
-    document.getElementById('combat-temp').textContent = Math.floor(742 + (Math.random() * 10 - 5)) + ' °C';
   }, 1000);
 
-  // --- 3. AUDIO SYSTEM (TEST BEEP) ---
-  let audioCtx;
-  document.body.addEventListener('click', () => { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }, { once: true });
-  function playBeep() {
-      if (!audioCtx) return; 
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
-      osc.type = 'sine'; osc.frequency.setValueAtTime(1000, audioCtx.currentTime);
-      gain.gain.setValueAtTime(0.5, audioCtx.currentTime); 
-      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
-      osc.connect(gain); gain.connect(audioCtx.destination); 
-      osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+  // --- 3. MATEMATIKA GEOLOKASI (HAVERSINE & BEARING) ---
+  const deg2rad = (deg) => deg * (Math.PI / 180);
+  const rad2deg = (rad) => rad * (180 / Math.PI);
+  function getDistanceMeters(lat1, lon1, lat2, lon2) {
+    const R = 6371000; const dLat = deg2rad(lat2 - lat1); const dLon = deg2rad(lon2 - lon1);
+    const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) * Math.sin(dLon/2) * Math.sin(dLon/2);
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))); 
   }
-  document.getElementById('btnTestBeep').addEventListener('click', () => {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
-      playBeep(); addLog("AUDIO TEST: Beep triggered.", "sys");
-  });
+  function getBearing(lat1, lon1, lat2, lon2) {
+    const y = Math.sin(deg2rad(lon2 - lon1)) * Math.cos(deg2rad(lat2));
+    const x = Math.cos(deg2rad(lat1)) * Math.sin(deg2rad(lat2)) - Math.sin(deg2rad(lat1)) * Math.cos(deg2rad(lat2)) * Math.cos(deg2rad(lon2 - lon1));
+    return (rad2deg(Math.atan2(y, x)) + 360) % 360;
+  }
 
-  // --- 4. SERVER STATUS & WIFI LOGIC ---
-  let knownMacs = new Set(); let isFirstScan = true;
-  const serverStatusEl = document.getElementById('serverStatus');
+  // --- 4. REAL RADAR SCANNER ---
+  const btnScan = document.getElementById('btnScan');
+  const targetsContainer = document.getElementById('targets-container');
+  const targetInfo = document.getElementById('targetInfo');
+  const radarView = document.getElementById('radarView');
+  const aoDisplay = document.getElementById('aoDisplay');
+  let isScanning = false; let userLat = 0, userLon = 0, userAlt = 0;
+  const MAX_RADAR_RANGE_M = 100000;
 
-  async function fetchTermuxWifi() {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
+  btnScan.addEventListener('click', () => {
+    if (isScanning) return;
+    isScanning = true;
+    btnScan.classList.add('scanning');
+    btnScan.textContent = 'SCANNING...';
+    targetsContainer.innerHTML = ''; 
+    targetInfo.classList.remove('active');
+    addLog("INITIATING REAL GPS SENSOR & RADAR SCAN...", "sys");
 
-      const response = await fetch('wifi_targets.json', { signal: controller.signal });
-      clearTimeout(timeoutId);
-
-      if (response.ok) {
-          serverStatusEl.textContent = "ONLINE";
-          serverStatusEl.style.color = "var(--primary)"; // Hijau
-          
-          const wifiData = await response.json();
-          const currentScanMacs = new Set(wifiData.map(n => n.bssid));
-          
-          if (!isFirstScan) { 
-              let hasNew = false; 
-              for (let mac of currentScanMacs) { if (!knownMacs.has(mac)) hasNew = true; } 
-         
+    if ("geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        async (position) => {
+          userLat = position.coords.latitude; userLon = position.coords.longitude; userAlt = position.coords.altitude || 0;
+          aoDisplay.textContent = `LAT: ${userLat.toFixed(4)}, LON: ${userLon.toFixed(4)}`;
+          addLog(`GPS LOCKED. LAT: ${userLat.toFixed(4)}, LON: ${userLon.toFixed(4)}`, "info");
+          await fetchRealTargets(userLat, userLon);
+          generateGroundTargets(userLat, userLon);
+          isScanning = false; btnScan.classList.remove('scanning'); btnScan.textContent = 'INIT REAL SCAN';
+        },
+        (error) => {
+          let msg = "GPS ERROR.";
+          if(error.code === 1) msg = "ERR: GPS BLOCKED. ALLOW LOCATION IN BROWSER SETTINGS.";
+          if(error.code === 3) msg = "ERR: GPS TIMEOUT. MOVE TO OPEN AREA.";
+          addLog(msg, "crit");
+          isScanning = false; btnScan.classList.remove('scanning'); btnScan.textContent = 'INIT REAL SCAN';
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+      );
+    } else {
+  
