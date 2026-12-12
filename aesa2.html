@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FIDI-SCIE AESA Multi-Domain Command Center (Simulation)</title>
+<style>
+:root{color-scheme:dark;--navy:#06101f;--panel:#141b24;--line:#2a3746;--green:#4fe08a;--cyan:#56cfe1;--amber:#ffb627;--red:#ff4d4d;--white:#e8eef4;--dim:#8d9cad}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--navy);color:var(--white);height:100%;overflow:hidden}
+body{font:13px/1.35 Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+#stage{position:absolute;width:1920px;height:1080px;transform-origin:0 0;display:grid;gap:6px;padding:6px;grid-template-columns:400px 1fr 480px;grid-template-rows:54px 1fr 270px 30px}
+header,footer,section{background:var(--panel);border:1px solid var(--line);min-height:0;min-width:0}
+header,footer{grid-column:1/-1;display:flex;align-items:center;gap:22px;padding:0 14px}
+h1{font-size:21px;font-weight:600}
+h2{font-size:14px;font-weight:600;color:var(--cyan);padding:6px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
+h2 small{color:var(--dim);font-size:12px;font-weight:400}
+.col{display:flex;flex-direction:column;gap:6px;min-height:0}
+table{width:100%;border-collapse:collapse}
+td,th{padding:1.5px 10px;text-align:left;border-bottom:1px solid #1f2a37;white-space:nowrap}
+th{color:var(--dim);font-weight:400}
+.ok{color:var(--green)}.warn{color:var(--amber)}.bad{color:var(--red)}.info{color:var(--cyan)}.dim{color:var(--dim)}
+button{font:inherit;background:transparent;color:var(--white);border:1px solid var(--line);padding:4px 12px;cursor:pointer}
+button[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}
+button:focus-visible,tr:focus-visible{outline:2px solid var(--cyan)}
+.sim{border:1px solid var(--amber);color:var(--amber);padding:3px 10px}
+.right{margin-left:auto}
+canvas{display:block;width:100%}
+#radarBox{display:flex;flex-direction:column}
+#ppiWrap{flex:1;display:flex;justify-content:center;align-items:center;min-height:0}
+#ppi{width:auto;height:100%;max-width:100%;aspect-ratio:1}
+#bottom{grid-column:1/-1;display:grid;grid-template-columns:400px 520px 1fr 480px;gap:6px;min-height:0}
+tbody.sel tr{cursor:pointer}
+tr.on{background:#1d3340}
+.bar{display:inline-block;width:90px;height:7px;background:#263241;margin-right:8px}
+.bar i{display:block;height:100%;background:var(--green)}
+</style>
+</head>
+<body>
+<div id="stage">
+<header>
+ <h1>FIDI-SCIE Advanced AESA Radar and Multi-Domain Command Center</h1>
+ <span class="sim">Simulated data, not actual radar performance</span>
+ <nav class="right" id="nav">
+  <button aria-pressed="true" data-f="ALL">All domains</button>
+  <button aria-pressed="false" data-f="AIR">Air</button>
+  <button aria-pressed="false" data-f="UAV">UAV</button>
+  <button aria-pressed="false" data-f="UGV">UGV</button>
+  <button aria-pressed="false" data-f="SEA">Surface</button>
+ </nav>
+ <span class="ok">● Operational</span><span id="clock"></span>
+</header>
+
+<div class="col">
+ <section><h2>Radar subsystems <small>BITE status</small></h2><table id="subs"></table></section>
+ <section><h2>Array tile health <small>16 × 8 modules</small></h2><canvas id="tiles" width="398" height="130"></canvas></section>
+ <section><h2>Contact summary</h2><table id="summary"></table></section>
+ <section style="flex:1;overflow:auto"><h2>Alarms <small>click to acknowledge</small></h2><table><tbody id="alarms" class="sel"></tbody></table></section>
+</div>
+
+<section id="radarBox">
+ <h2>AESA plan position indicator <small>Surveillance mode, north up, range 200 km (notional)</small></h2>
+ <div id="ppiWrap"><canvas id="ppi" width="1000" height="1000"></canvas></div>
+</section>
+
+<div class="col">
+ <section><h2>3D geospatial situation <small>altitude exaggerated</small></h2><canvas id="geo" width="478" height="260"></canvas></section>
+ <section><h2>Selected contact</h2><table id="detail"></table></section>
+ <section style="flex:1;overflow:auto"><h2>Track table <small>select a row</small></h2><table><thead><tr><th>Track</th><th>Type</th><th>Brg °</th><th>Rng km</th><th>Alt m</th><th>Spd m/s</th></tr></thead><tbody id="tracks" class="sel"></tbody></table></section>
+</div>
+
+<div id="bottom">
+ <section><h2>Sensor fusion</h2><table id="fusion"></table></section>
+ <section><h2>UAV and UGV monitoring</h2><table><thead><tr><th>Unit</th><th>Task</th><th>Battery</th><th>Link dBm</th></tr></thead><tbody id="units"></tbody></table></section>
+ <section><h2>Performance trends <small>last 60 samples</small></h2><canvas id="trend" width="478" height="236"></canvas></section>
+ <section><h2>System analytics</h2><table id="analytics"></table></section>
+</div>
+
+<footer id="foot"></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id), C={g:'#4fe08a',c:'#56cfe1',a:'#ffb627',r:'#ff4d4d',w:'#e8eef4',d:'#8d9cad',l:'#2a3746'};
+const rnd=(a,b)=>a+Math.random()*(b-a), still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function fit(){const s=Math.min(innerWidth/1920,innerHeight/1080),e=$('stage');e.style.transform=`scale(${s})`;e.style.left=(innerWidth-1920*s)/2+'px';e.style.top=(innerHeight-1080*s)/2+'px'}
+addEventListener('resize',fit);fit();
+
+const tracks=[
+['T-101','AIR','Airliner, ADS-B',42,128,10600,232],['T-102','AIR','Turboprop',305,86,5200,128],['T-103','AIR','Helicopter',164,44,900,61],
+['U-201','UAV','Survey UAV',78,31,320,22],['U-202','UAV','Survey UAV',231,57,410,25],['X-301','UAV','Unidentified small',119,73,260,18],
+['G-401','UGV','Patrol UGV',260,12,0,4],['G-402','UGV','Patrol UGV',350,18,0,3],
+['S-501','SEA','Cargo vessel',275,142,0,7],['S-502','SEA','Fishing vessel',212,104,0,4],['T-104','AIR','Light aircraft',12,167,2100,66]
+].map(([id,dom,type,brg,rng,alt,spd])=>({id,dom,type,brg,rng,alt,spd,hdg:rnd(0,360),trail:[],unk:id[0]=='X'}));
+let filter='ALL',sel='X-301',sweep=0;
+const shown=()=>tracks.filter(t=>filter=='ALL'||t.dom==filter);
+const xy=t=>{const a=t.brg*Math.PI/180;return[Math.sin(a)*t.rng,-Math.cos(a)*t.rng]};
+const colorOf=t=>t.unk?C.a:t.dom=='UGV'||t.dom=='UAV'?C.g:C.c;
+
+function symbol(g,t,x,y,s){g.strokeStyle=colorOf(t);g.lineWidth=2;g.beginPath();
+ if(t.unk){g.moveTo(x,y-s);g.lineTo(x+s,y);g.lineTo(x,y+s);g.lineTo(x-s,y);g.closePath()}
+ else if(t.dom=='AIR'){g.arc(x,y,s,Math.PI,0)}
+ else if(t.dom=='SEA'){g.arc(x,y,s,0,7)}
+ else if(t.dom=='UGV'){g.rect(x-s,y-s,2*s,2*s)}
+ else{g.moveTo(x-s,y+s);g.lineTo(x,y-s);g.lineTo(x+s,y+s)}
+ g.stroke()}
+
+const P=$('ppi').getContext('2d'),R=455;
+function drawPPI(){const g=P;g.clearRect(0,0,1000,1000);g.save();g.translate(500,500);
+ g.fillStyle='#04130f';g.beginPath();g.arc(0,0,R,0,7);g.fill();
+ const a=(sweep-90)*Math.PI/180;
+ for(let i=0;i<40;i++){g.fillStyle=`rgba(79,224,138,${.16*(1-i/40)})`;g.beginPath();g.moveTo(0,0);g.arc(0,0,R,a-(i+1)*.022,a-i*.022);g.fill()}
+ g.strokeStyle='rgba(79,224,138,.28)';g.lineWidth=1;g.fillStyle=C.d;g.font='16px Bahnschrift,Arial Narrow,sans-serif';g.textAlign='center';g.textBaseline='middle';
+ for(let k=1;k<=4;k++){g.beginPath();g.arc(0,0,R*k/4,0,7);g.stroke();g.fillText(k*50+' km',26,-R*k/4+12)}
+ for(let d=0;d<360;d+=10){const r=d*Math.PI/180,s=Math.sin(r),c=-Math.cos(r);
+  g.beginPath();g.moveTo(s*(d%30?R-10:0),c*(d%30?R-10:0));g.lineTo(s*R,c*R);g.stroke();
+  if(d%30==0)g.fillText(String(d).padStart(3,'0'),s*(R+24),c*(R+24))}
+ g.strokeStyle=C.g;g.lineWidth=2;g.beginPath();g.moveTo(0,0);g.lineTo(Math.cos(a)*R,Math.sin(a)*R);g.stroke();
+ g.textAlign='left';
+ for(const t of shown()){const[x,y]=xy(t).map(v=>v*R/200);
+  g.fillStyle=colorOf(t);t.trail.forEach(([px,py],i)=>{g.globalAlpha=i/t.trail.length*.7;g.fillRect(px*R/200-2,py*R/200-2,4,4)});g.globalAlpha=1;
+  symbol(g,t,x,y,9);
+  const h=t.hdg*Math.PI/180,len=12+t.spd/6;g.beginPath();g.moveTo(x,y);g.lineTo(x+Math.sin(h)*len,y-Math.cos(h)*len);g.stroke();
+  g.fillStyle=C.w;g.fillText(t.id,x+14,y-9);g.fillStyle=C.d;g.fillText(t.alt?t.alt+' m':'surface',x+14,y+9);
+  if(t.id==sel){g.strokeStyle=C.w;g.strokeRect(x-15,y-15,30,30)}}
+ g.restore()}
+$('ppi').onclick=e=>{const b=e.target.getBoundingClientRect(),x=(e.clientX-b.left)/b.width*1000-500,y=(e.clientY-b.top)/b.height*1000-500;
+ const hit=shown().find(t=>{const[p,q]=xy(t).map(v=>v*R/200);return Math.hypot(p-x,q-y)<22});if(hit){sel=hit.id;tables()}};
+
+const G=$('geo').getContext('2d');let yaw=.6;
+function proj(x,y,z){const c=Math.cos(yaw),s=Math.sin(yaw),X=x*c-y*s,Y=x*s+y*c;return[239+X*1.05,165+Y*.48-z]}
+const terr=(x,y)=>Math.max(0,22*Math.sin(x/47)*Math.cos(y/39)+10*Math.sin((x+y)/23));
+function drawGeo(){const g=G;g.clearRect(0,0,478,300);g.lineWidth=1;g.strokeStyle='rgba(86,207,225,.25)';
+ for(let dir=0;dir<2;dir++)for(let i=-160;i<=160;i+=20){g.beginPath();for(let j=-160;j<=160;j+=10){const x=dir?i:j,y=dir?j:i,p=proj(x,y,terr(x,y));j==-160?g.moveTo(...p):g.lineTo(...p)}g.stroke()}
+ g.font='12px Bahnschrift,Arial Narrow,sans-serif';
+ for(const t of shown()){let[x,y]=xy(t);x*=.85;y*=.85;const z=terr(x,y),top=proj(x,y,z+t.alt/100),base=proj(x,y,z);
+  g.strokeStyle=C.d;g.beginPath();g.moveTo(...base);g.lineTo(...top);g.stroke();symbol(g,t,...top,5);
+  g.fillStyle=t.id==sel?C.w:C.d;g.fillText(t.id,top[0]+8,top[1]-4)}}
+
+const cv=$('tiles').getContext('2d'),faulty={21:C.a,58:C.a,99:C.r};
+for(let i=0;i<128;i++){cv.fillStyle=faulty[i]||'#2c8a57';cv.fillRect(9+(i%16)*24,7+Math.floor(i/16)*15,21,12)}
+
+const rows=a=>a.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+const bar=(v,c)=>`<span class="bar"><i style="width:${v}%;background:${c||C.g}"></i></span>${Math.round(v)}%`;
+const ok='<span class="ok">● Normal</span>',warn='<span class="warn">▲ Degraded</span>',bad='<span class="bad">■ Fault</span>';
+$('subs').innerHTML=rows([['T/R modules','125 of 128 tiles',warn],['Exciter and waveform','Lock',ok],['Receiver chain','NF 3.1 dB sim',ok],['Signal processor','Load 61%',ok],['Data processor','Load 48%',ok],['Liquid cooling A','24.6 °C',ok],['Liquid cooling B','Flow 82%',warn],['Power supply unit 3','Offline, N+1 active',bad],['IFF / ADS-B receiver','Synced',ok],['GNSS time reference','PPS lock',ok]]);
+
+const alarms=[['bad','09:14','PSU-3 output lost, redundant unit active'],['warn','09:21','Cooling loop B flow below 85%'],['warn','09:33','X-301 has no cooperative identification'],['warn','09:36','Array tiles 22 and 59 temperature high'],['info','09:40','EO camera 2 recalibration complete']].map(a=>({a,ack:false}));
+function drawAlarms(){$('alarms').innerHTML=alarms.map((o,i)=>`<tr tabindex="0" data-i="${i}" style="opacity:${o.ack?.45:1}"><td class="${o.a[0]}">${o.a[1]}</td><td style="white-space:normal">${o.a[2]}${o.ack?' (acknowledged)':''}</td></tr>`).join('')}
+function activate(el,fn){el.onclick=e=>{const r=e.target.closest('tr');if(r)fn(r)};el.onkeydown=e=>{if(e.key=='Enter')el.onclick(e)}}
+activate($('alarms'),r=>{alarms[r.dataset.i].ack=true;drawAlarms()});
+activate($('tracks'),r=>{sel=r.dataset.id;tables()});
+
+function tables(){
+ $('tracks').innerHTML=shown().map(t=>`<tr tabindex="0" data-id="${t.id}" class="${t.id==sel?'on':''}"><td style="color:${colorOf(t)}">${t.id}</td><td>${t.type}</td><td>${String(Math.round(t.brg)%360).padStart(3,'0')}</td><td>${t.rng.toFixed(1)}</td><td>${t.alt}</td><td>${t.spd}</td></tr>`).join('');
+ const t=tracks.find(t=>t.id==sel);
+ $('detail').innerHTML=rows([['Track',`${t.id}, ${t.type}`],['Identification',t.unk?'<span class="warn">Unknown, operator review required</span>':'<span class="ok">Cooperative source matched</span>'],['Heading',Math.round(t.hdg)+'°'],['Fused sources',t.unk?'Radar, EO/IR':'Radar, ADS-B/AIS/telemetry'],['Track quality',bar(t.unk?64:93,t.unk?C.a:C.g)]]);
+ $('summary').innerHTML=rows([['AIR','Air'],['UAV','UAV'],['UGV','UGV'],['SEA','Surface']].map(([k,n])=>{const l=tracks.filter(t=>t.dom==k),u=l.filter(t=>t.unk).length;return[n,l.length+' tracks',u?`<span class="warn">${u} unidentified</span>`:'<span class="ok">All identified</span>']}))}
+
+const units=[['UAV-A','Perimeter survey',78,-61],['UAV-B','Terrain mapping',54,-70],['UAV-C','Charging',23,-48],['UGV-1','Road patrol',88,-57],['UGV-2','Road patrol',41,-74],['UGV-3','Standby',96,-52]];
+const hist=[[],[],[]],names=[['Detection confidence %',C.g,94,80,100],['Processing latency ms',C.c,42,20,80],['Array temperature °C',C.a,38,25,55]];
+function sample(){names.forEach((n,i)=>{const h=hist[i],p=h.length?h[h.length-1]:n[2];h.push(Math.min(n[4],Math.max(n[3],p+rnd(-1.4,1.4)+(n[2]-p)*.1)));if(h.length>60)h.shift()})}
+for(let i=0;i<60;i++)sample();
+const T=$('trend').getContext('2d');
+function live(){const g=T;g.clearRect(0,0,478,236);g.font='13px Bahnschrift,Arial Narrow,sans-serif';
+ names.forEach(([n,c,,lo,hi],i)=>{const y=i*78;g.fillStyle=C.d;g.fillText(n,10,y+16);g.fillStyle=c;g.fillText(hist[i][59].toFixed(1),440,y+16);
+  g.strokeStyle=C.l;g.beginPath();g.moveTo(10,y+72);g.lineTo(468,y+72);g.stroke();
+  g.strokeStyle=c;g.lineWidth=1.5;g.beginPath();hist[i].forEach((v,j)=>g[j?'lineTo':'moveTo'](10+j*7.76,y+70-(v-lo)/(hi-lo)*46));g.stroke();g.lineWidth=1});
+ $('units').innerHTML=rows(units.map(u=>[u[0],u[1],bar(u[2],u[2]<30?C.r:u[2]<50?C.a:C.g),u[3]]));
+ $('fusion').innerHTML=rows([['Source','Latency','State'],['AESA radar',hist[1][59].toFixed(0)+' ms',ok],['ADS-B','310 ms',ok],['AIS','1.8 s',ok],['EO/IR cameras','95 ms',ok],['UAV telemetry','140 ms',ok],['UGV telemetry','420 ms',warn],['Weather feed','60 s',ok],['Fused track picture',tracks.length+' tracks',ok]]);
+ $('analytics').innerHTML=rows([['Processor load',bar(rnd(58,64))],['Memory use',bar(rnd(46,49))],['Track storage',bar(37)],['Array availability',bar(97.6)],['False track ratio (sim)',rnd(1.8,2.2).toFixed(1)+' %'],['Track update interval','2.0 s'],['System uptime','312 h 08 m'],['Records written',Math.round(1.2e6+performance.now()/50).toLocaleString('en-US')]]);
+ $('foot').innerHTML=[['Network',`<span class="ok">Primary link up, ${rnd(11,14).toFixed(0)} ms</span>`],['Backup link','<span class="ok">Ready</span>'],['Database','<span class="ok">Connected, replica in sync</span>'],['Comms','<span class="warn">UGV mesh degraded</span>'],['Processors','<span class="ok">4 of 4 online</span>'],['Power','<span class="warn">Mains OK, PSU-3 fault, UPS 96%</span>']].map(([k,v])=>`<span><span class="dim">${k}: </span>${v}</span>`).join('')}
+
+$('nav').onclick=e=>{const f=e.target.dataset.f;if(!f)return;filter=f;[...$('nav').children].forEach(b=>b.setAttribute('aria-pressed',b==e.target));
+ if(!shown().some(t=>t.id==sel))sel=shown()[0].id;tables()};
+
+function move(){for(const t of tracks){let[x,y]=xy(t);t.trail.push([x,y]);if(t.trail.length>14)t.trail.shift();
+ const h=t.hdg*Math.PI/180,d=t.spd*2/1000*4;x+=Math.sin(h)*d;y-=Math.cos(h)*d;
+ t.rng=Math.hypot(x,y);t.brg=(Math.atan2(x,-y)*180/Math.PI+360)%360;if(t.rng>190)t.hdg=(t.brg+180)%360}}
+function second(){$('clock').textContent=new Date().toLocaleTimeString('en-GB')+' local'}
+second();drawAlarms();tables();live();
+setInterval(second,1000);
+setInterval(()=>{move();sample();tables();live()},2000);
+let last=performance.now();
+(function frame(now){const dt=(now-last)/1000||0;last=now;if(!still){sweep=(sweep+dt*60)%360;yaw+=dt*.05}drawPPI();drawGeo();requestAnimationFrame(frame)})(last);
+</script>
+</body>
+</html>
