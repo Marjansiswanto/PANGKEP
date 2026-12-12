@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FIDI-SCIE Advanced AESA Radar Command Center</title>
+<style>
+:root{
+  --bg:#050c16; --panel:#0b1623; --panel2:#08121d; --border:#28465a; --border2:#18303f;
+  --green:#31e98b; --cyan:#4bcff0; --amber:#f5b240; --red:#ec4848; --grey:#7f90a1;
+  --dim:#5e7587; --white:#e4eef6; --blue:#3d78be; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,Liberation Mono,monospace;
+  --sans:Inter,Segoe UI,Roboto,Arial,sans-serif;
+}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--white);font-family:var(--sans);overflow:hidden}
+.stage{width:100vw;height:100vh;min-width:1280px;min-height:720px;padding:14px 16px 10px;background:radial-gradient(circle at 50% 42%,#071422 0%,#040a13 72%)}
+.grid{display:grid;grid-template-columns:minmax(270px,18.3%) minmax(720px,44.2%) minmax(510px,37.5%);grid-template-rows:62px minmax(0,1fr) minmax(180px,22%) 54px;gap:10px;width:100%;height:100%}
+.panel{background:linear-gradient(180deg,rgba(14,29,44,.96),rgba(8,18,29,.96));border:1px solid var(--border);box-shadow:0 0 0 1px rgba(65,112,132,.12) inset;position:relative;overflow:hidden}
+.panel:before{content:"";position:absolute;left:0;top:0;bottom:0;width:7px;background:var(--cyan);opacity:.75}
+.panel h2{margin:0;padding:9px 14px 8px 18px;font:700 13px/1.2 var(--sans);letter-spacing:.08em;text-transform:uppercase;border-bottom:1px solid var(--border2);color:#dcecf6;background:linear-gradient(90deg,rgba(65,135,160,.12),transparent)}
+.header{grid-column:1/4;padding:0 0 0 13px;display:flex;align-items:center;gap:26px}
+.brand{font-size:19px;font-weight:800;letter-spacing:.08em;white-space:nowrap}
+.brand small{display:block;color:var(--amber);font-size:10px;letter-spacing:.13em;margin-top:4px}
+.head-data{font:13px var(--mono);color:var(--cyan);white-space:nowrap}.head-data b{color:var(--green)}
+.health{margin-left:auto;display:flex;align-items:center;gap:12px;font:12px var(--mono)}
+.pill{display:flex;align-items:center;gap:6px;padding:5px 8px;border:1px solid #294a5c;background:rgba(5,15,24,.5)}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+.left{grid-row:2/4}.center{grid-row:2/4}.right{grid-row:2/3}.bottom{grid-column:2/4}.footer{grid-column:1/4;padding:0 12px}
+.content{height:calc(100% - 36px);padding:9px 12px 12px;font:12px var(--mono)}
+.status-row{display:grid;grid-template-columns:1fr 18px 65px 105px 62px;align-items:center;min-height:32px;border-bottom:1px solid rgba(47,77,94,.55);color:#b9c9d5}
+.status-row.warn{color:var(--amber)} .status-row b{color:var(--white);font-weight:700}
+.mini-title{font:700 12px var(--sans);letter-spacing:.09em;color:#dcebf5;margin:10px 0 7px;text-transform:uppercase}
+.fault-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}.fault{border:1px solid #273f4e;padding:7px 8px;background:#07111b}.fault b{display:block;font-size:14px}.fault span{color:var(--dim);font-size:10px}
+.ppi-wrap{height:calc(100% - 40px);display:grid;place-items:center;padding:4px 8px 8px;position:relative}
+canvas#ppi{display:block;max-height:100%;max-width:100%;filter:drop-shadow(0 0 18px rgba(31,180,110,.08))}
+.ppi-caption{position:absolute;left:22px;right:22px;bottom:8px;display:flex;justify-content:space-between;font:11px var(--mono);color:#8ba7b7}.ppi-caption b{color:var(--green)}
+.map{height:58%;margin:8px 8px 6px;border:1px solid #203d4d;background:#061423}canvas#map{width:100%;height:100%;display:block}
+.map-note{font:10px var(--mono);color:#8ba7b7;padding:0 12px 4px}
+.section{display:grid;grid-template-columns:1.15fr 1fr;gap:10px;padding:8px 10px;min-height:0}
+.table{width:100%;border-collapse:collapse;font-size:11px}.table th{font:700 10px var(--sans);text-transform:uppercase;letter-spacing:.05em;color:var(--cyan);background:#142638;border:1px solid #264258;text-align:left;padding:5px 6px}
+.table td{border:1px solid #1c3545;padding:5px 6px;color:#cfdae3;white-space:nowrap}.table tr:nth-child(even) td{background:#08131e}.hi{color:var(--green)}.med{color:var(--cyan)}.low{color:var(--amber)}.unk{color:var(--red)}
+.ai{margin-top:5px;font-size:11px;color:#b8c8d4;line-height:1.55}.ai b{color:var(--cyan)}
+.domains{display:grid;grid-template-columns:1fr 1fr;gap:8px;height:100%;padding:9px 12px}.domain{border:1px solid #203d4c;background:#07121d;padding:8px;min-height:57px}.domain span{font:700 11px var(--sans);color:#cfdae4}.domain em{display:block;font-style:normal;font:11px var(--mono);color:#92a9b9;margin-top:6px}.domain b{float:right;color:var(--green)}
+.trend{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;height:100%;padding:9px 11px}.metric{border:1px solid #203d4c;background:#07121d;padding:8px}.metric h3{font:700 10px var(--sans);color:#c8d8e3;margin:0 0 8px;text-transform:uppercase;letter-spacing:.08em}.metric strong{font:15px var(--mono);color:var(--green)}canvas.spark{width:100%;height:42px;display:block;margin-top:4px}
+.footer{display:flex;align-items:center;justify-content:space-between;font:10px var(--mono);color:#8ba3b4}.footer b{color:var(--green);margin-left:6px}.footer div{white-space:nowrap}
+.badge{position:absolute;right:12px;top:10px;color:#5f7484;font-size:10px;letter-spacing:.08em}
+@media (max-width:1400px){.grid{grid-template-columns:300px 720px 510px}.stage{min-width:1530px}}
+</style>
+</head>
+<body>
+<div class="stage">
+<div class="grid">
+  <header class="panel header">
+    <div class="brand">FIDI-SCIE | ADVANCED AESA RADAR & MULTI-DOMAIN COMMAND CENTER<small>SIMULATED DEMONSTRATION DATA — NOT ACTUAL RADAR MEASUREMENTS</small></div>
+    <div class="head-data">OPERATOR: <b>CTR-OP-04</b></div>
+    <div class="head-data">MODE: <b>ACTIVE SURVEILLANCE</b></div>
+    <div class="head-data" id="utc">UTC --:--:--</div>
+    <div class="head-data" id="local">LOCAL +08 --:--:--</div>
+    <div class="health"><span>SYSTEM HEALTH <b>99.2%</b></span><span class="pill"><i class="dot"></i>NET SECURE</span><span class="pill"><i class="dot"></i>DATA LINKED</span><span class="pill"><i class="dot"></i>POWER NOMINAL</span></div>
+  </header>
+
+  <aside class="panel left">
+    <h2>Radar Subsystem Status</h2>
+    <div class="content" id="subsystem"></div>
+  </aside>
+
+  <main class="panel center">
+    <h2>AESA PPI / Surveillance Display</h2><div class="badge">SIMULATED RETURNS</div>
+    <div class="ppi-wrap"><canvas id="ppi" width="980" height="980"></canvas></div>
+    <div class="ppi-caption"><span>RANGE SCALE 120 NM</span><span id="scan">SCAN 000/360</span><span>SWEEP 6.0 RPM</span></div>
+  </main>
+
+  <aside class="panel right">
+    <h2>3D Geospatial Situation / Terrain</h2>
+    <div class="map"><canvas id="map"></canvas></div>
+    <div class="map-note">Terrain / coastline / sensor coverage / UAV-UGV route / environmental layer</div>
+  </aside>
+
+  <section class="panel" style="grid-column:1/2;grid-row:3/4">
+    <h2>Multi-Domain Monitoring</h2>
+    <div class="domains" id="domains"></div>
+  </section>
+
+  <section class="panel bottom">
+    <h2>Sensor Fusion / Contact Operations / Analytics</h2>
+    <div class="section">
+      <div>
+        <table class="table">
+          <thead><tr><th>TRK</th><th>CLASS</th><th>BRG</th><th>RNG</th><th>CONF</th><th>ID</th><th>SRC</th><th>QUAL</th></tr></thead>
+          <tbody id="contacts"></tbody>
+        </table>
+        <div class="ai"><b>AI SITUATIONAL SUMMARY</b><br>• No critical anomaly detected<br>• Sensor agreement 96.4%<br>• Track quality: 7 HIGH / 1 MED / 1 LOW<br>• Minor wind shift 320° — advisory only, human-reviewed</div>
+      </div>
+      <div>
+        <table class="table">
+          <thead><tr><th>TIME</th><th>EVENT</th><th>SOURCE</th><th>SEV</th><th>ACK</th></tr></thead>
+          <tbody>
+            <tr><td>14:52</td><td>SYNC DRIFT CORRECTED</td><td>TIMING</td><td class="med">INFO</td><td>AUTO</td></tr>
+            <tr><td>14:47</td><td>EO/IR LINK REACQUIRED</td><td>SENSOR</td><td class="med">INFO</td><td>ACK</td></tr>
+            <tr><td>14:40</td><td>COOLANT TEMP WATCH</td><td>COOLING</td><td class="low">WARNING</td><td>ACK</td></tr>
+            <tr><td>14:31</td><td>AIS MESSAGE LATE</td><td>MARITIME</td><td class="med">INFO</td><td>AUTO</td></tr>
+            <tr><td>14:22</td><td>TRACK CORRELATION</td><td>FUSION</td><td class="med">INFO</td><td>AUTO</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel trend-panel">
+    <h2>Operational Analytics</h2>
+    <div class="trend" id="trend"></div>
+  </section>
+
+  <footer class="panel footer">
+    <div>NETWORK<b>10G LINK / 2.1 ms</b></div><div>DATABASE<b>CONNECTED / 99.99%</b></div><div>COMMS<b>VHF DATA / SATCOM / L-BAND</b></div><div>PROCESSOR<b>LOAD 41% / 61°C</b></div><div>STORAGE<b>2.1 TB FREE / 30-DAY ARCHIVE</b></div><div>POWER<b>48.1 VDC / UPS READY</b></div>
+  </footer>
+</div>
+</div>
+<script>
+const $=q=>document.querySelector(q); const rad=a=>a*Math.PI/180;
+const subsystems=[['AESA ARRAY','GREEN','936/936 T/R','NOMINAL'],['RF TX/RX MODULES','GREEN','186/186','NOMINAL'],['RADAR PROCESSOR','GREEN','LOAD 41%','OK'],['SIGNAL PROCESSOR','GREEN','STREAM LOCK','OK'],['DIGITAL BEAMFORMING','GREEN','48 CH','OK'],['COOLING LOOP','AMBER','72.8°C','WATCH'],['POWER SUPPLY','GREEN','48.1V','OK'],['TIMING SYNC','GREEN','GPSDO LOCK','OK'],['DATA INTERFACE','GREEN','10G X 4','OK'],['EO/IR INTEGRATION','GREEN','AVAILABLE','OK'],['GNSS / AIS','GREEN','DUAL','OK'],['WEATHER SENSOR','GREEN','VALID','OK']];
+$('#subsystem').innerHTML=subsystems.map(r=>`<div class="status-row ${r[1]=='AMBER'?'warn':''}"><span>${r[0]}</span><i class="dot" style="background:${r[1]=='GREEN'?'var(--green)':'var(--amber)'};box-shadow:0 0 8px currentColor"></i><b style="color:${r[1]=='GREEN'?'var(--green)':'var(--amber)'}">${r[1]}</b><span>${r[2]}</span><span>${r[3]}</span></div>`).join('')+`<div class="mini-title">Fault Indicators</div><div class="fault-grid"><div class="fault"><b style="color:var(--red)">0</b><span>CRITICAL</span></div><div class="fault"><b style="color:var(--amber)">0</b><span>MAJOR</span></div><div class="fault"><b style="color:var(--cyan)">4</b><span>INFO</span></div></div>`;
+const contacts=[['T-001','AIR','042°','018.5 NM','0.96','FRIEND','AESA','HIGH'],['T-002','AIR','078°','032.6 NM','0.72','UNKNOWN','AESA','MED'],['T-003','MAR','115°','041.2 NM','0.91','CIV','AIS/RDR','HIGH'],['T-004','UAV','202°','009.4 NM','0.86','TRACK','EO/RDR','HIGH'],['T-005','GRD','288°','045.5 NM','0.98','ASSET','GNSS','HIGH'],['T-006','AIR','310°','028.2 NM','0.68','UNKNOWN','AESA','LOW'],['T-007','MAR','338°','050.3 NM','0.93','CIV','AIS','HIGH'],['T-008','UAV','155°','023.0 NM','0.82','TRACK','RDR/EO','MED']];
+$('#contacts').innerHTML=contacts.map(r=>`<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td><td>${r[4]}</td><td class="${r[5]=='UNKNOWN'?'unk':'hi'}">${r[5]}</td><td>${r[6]}</td><td class="${r[7]=='HIGH'?'hi':r[7]=='MED'?'med':'low'}">${r[7]}</td></tr>`).join('');
+[['AIRSPACE','42 TRACKS','NOMINAL'],['MARITIME','18 CONTACTS','NOMINAL'],['GROUND ASSETS','11 ASSETS','NOMINAL'],['UAV FLEET','6 AIRCRAFT','2 TASKED'],['UGV / ROVER','4 UNITS','1 PATROL'],['ENVIRONMENT','WIND SHIFT','WATCH']].forEach(x=>$('#domains').insertAdjacentHTML('beforeend',`<div class="domain"><span>${x[0]}</span><b>${x[2]}</b><em>${x[1]}</em></div>`));
+[['Radar Activity','8,412 returns',.72],['Contact Trend','+3 / 10 min',.58],['Sensor Availability','98.7%',.987],['Network Latency','2.1 ms',.88]].forEach((m,i)=>{let d=document.createElement('div');d.className='metric';d.innerHTML=`<h3>${m[0]}</h3><strong>${m[1]}</strong><canvas class="spark"></canvas>`;$('#trend').appendChild(d);let c=d.querySelector('canvas');c.width=220;c.height=42;let g=c.getContext('2d');g.strokeStyle=i%2?'#4bcff0':'#31e98b';g.lineWidth=2;g.beginPath();for(let j=0;j<22;j++){let x=j*10+2,y=28-Math.abs(Math.sin(j*.72+i))*20*(m[2]);j?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();});
+const ppi=$('#ppi'), ctx=ppi.getContext('2d'); const R=ppi.width/2-40,cx=R+20,cy=R+20;
+const targets=[['T-001','AIR',42,185,'FRIEND'],['T-002','AIR',78,326,'UNKNOWN'],['T-003','MAR',115,412,'CIV'],['T-004','UAV',202,94,'TRACK'],['T-005','GRD',288,455,'ASSET'],['T-006','AIR',310,282,'UNKNOWN'],['T-007','MAR',338,503,'CIV'],['T-008','UAV',155,230,'TRACK']];
+function drawPPI(t){ctx.clearRect(0,0,980,980);ctx.fillStyle='#03090e';ctx.beginPath();ctx.arc(cx,cy,R,0,7);ctx.fill();ctx.strokeStyle='#416a7c';ctx.lineWidth=2;ctx.stroke();
+ for(let i=1;i<=5;i++){ctx.beginPath();ctx.arc(cx,cy,R*i/5,0,7);ctx.strokeStyle='#214650';ctx.stroke();ctx.fillStyle='#5f909e';ctx.font='12px monospace';ctx.fillText((120*i/5).toFixed(0)+' NM',cx+5,cy-R*i/5+16)}
+ for(let a=0;a<360;a+=5){let l=a%30?a%10?8:18:34;let r1=R-l,x1=cx+r1*Math.cos(rad(a-90)),y1=cy+r1*Math.sin(rad(a-90)),x2=cx+R*Math.cos(rad(a-90)),y2=cy+R*Math.sin(rad(a-90));ctx.strokeStyle=a%30?'#407080':'#5f93a3';ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.fillStyle='#4bcff0';if(a%30==0){ctx.font='bold 14px monospace';ctx.textAlign='center';ctx.fillText(String(a).padStart(3,'0'),cx+(R+28)*Math.cos(rad(a-90)),cy+(R+28)*Math.sin(rad(a-90))+5)}}
+ ctx.strokeStyle='#315d6b';ctx.beginPath();ctx.moveTo(cx-R,cy);ctx.lineTo(cx+R,cy);ctx.moveTo(cx,cy-R);ctx.lineTo(cx,cy+R);ctx.stroke();
+ for(let i=0;i<70;i++){let a=(i*137)%360,r=90+(i*73)%(R-80),x=cx+r*Math.cos(rad(a)),y=cy+r*Math.sin(rad(a));ctx.fillStyle=i%5?'#155344':'#3a704d';ctx.fillRect(x,y,i%4+1,i%4+1)}
+ let sweep=(t/50)%360; for(let a=0;a<105;a++){ctx.strokeStyle=`rgba(45,220,140,${a/105*.34})`;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+R*Math.cos(rad(sweep-a-90)),cy+R*Math.sin(rad(sweep-a-90)));ctx.stroke()} ctx.strokeStyle='#31e98b';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+R*Math.cos(rad(sweep-90)),cy+R*Math.sin(rad(sweep-90)));ctx.stroke();ctx.lineWidth=1;
+ targets.forEach(q=>{let [id,cl,a,r,typ]=q,x=cx+r*Math.cos(rad(a-90)),y=cy+r*Math.sin(rad(a-90));for(let h=1;h<5;h++){ctx.fillStyle='rgba(75,207,240,.55)';ctx.fillRect(cx+r*Math.cos(rad(a-h*2-90))-2,cy+r*Math.sin(rad(a-h*2-90))-2,4,4)}let col=typ=='UNKNOWN'?'#ec4848':typ=='TRACK'?'#f5b240':'#4bcff0';ctx.strokeStyle=col;ctx.strokeRect(x-7,y-7,14,14);ctx.beginPath();ctx.moveTo(x,y-14);ctx.lineTo(x,y+14);ctx.moveTo(x-14,y);ctx.lineTo(x+14,y);ctx.stroke();ctx.fillStyle=col;ctx.font='bold 11px monospace';ctx.fillText(id+' '+typ,x+12,y-8)});ctx.textAlign='left';$('#scan').textContent='SCAN '+String(Math.floor(sweep)).padStart(3,'0')+'/360';}
+function loop(t){drawPPI(t);requestAnimationFrame(loop)}requestAnimationFrame(loop);
+function drawMap(){let c=$('#map');let r=c.parentElement.getBoundingClientRect();c.width=r.width*devicePixelRatio;c.height=r.height*devicePixelRatio;let g=c.getContext('2d');g.scale(devicePixelRatio,devicePixelRatio);let w=r.width,h=r.height;g.fillStyle='#061423';g.fillRect(0,0,w,h);g.strokeStyle='#173444';for(let x=0;x<w;x+=45){g.beginPath();g.moveTo(x,0);g.lineTo(x,h);g.stroke()}for(let y=0;y<h;y+=45){g.beginPath();g.moveTo(0,y);g.lineTo(w,y);g.stroke()}g.fillStyle='#0f3c46';g.beginPath();g.moveTo(0,h*.78);g.lineTo(w*.14,h*.70);g.lineTo(w*.28,h*.77);g.lineTo(w*.44,h*.68);g.lineTo(w*.62,h*.73);g.lineTo(w*.78,h*.62);g.lineTo(w,h*.70);g.lineTo(w,h);g.lineTo(0,h);g.fill();g.strokeStyle='#42694b';for(let k=0;k<12;k++){g.beginPath();for(let x=0;x<w;x+=12){let y=h*.72+k*10-x*.16+18*Math.sin(x/80+k);x?g.lineTo(x,y):g.moveTo(x,y)}g.stroke()}let s=[[.48,.58,'RADAR-01'],[.70,.51,'EO/IR-A'],[.31,.73,'GNSS-REF'],[.86,.66,'AIS-GATE']];s.forEach(q=>{let x=w*q[0],y=h*q[1];g.strokeStyle='#4bcff0';g.beginPath();g.arc(x,y,20,0,7);g.stroke();g.fillStyle='#fff';g.fillRect(x-3,y-3,6,6);g.fillStyle='#e4eef6';g.font='bold 10px monospace';g.fillText(q[2],x+9,y-7);g.beginPath();g.moveTo(x,y);g.lineTo(x,y-38);g.stroke()});let uav=[[.16,.30],[.27,.27],[.38,.32],[.52,.29],[.66,.34],[.82,.31]],ugv=[[.14,.86],[.30,.82],[.45,.87],[.61,.83],[.76,.88],[.92,.85]];g.strokeStyle='#31e98b';g.beginPath();uav.forEach((p,i)=>i?g.lineTo(w*p[0],h*p[1]):g.moveTo(w*p[0],h*p[1]));g.stroke();g.strokeStyle='#f5b240';g.beginPath();ugv.forEach((p,i)=>i?g.lineTo(w*p[0],h*p[1]):g.moveTo(w*p[0],h*p[1]));g.stroke();uav.forEach(p=>{g.fillStyle='#31e98b';g.fillRect(w*p[0]-2,h*p[1]-2,4,4)});ugv.forEach(p=>{g.strokeStyle='#f5b240';g.strokeRect(w*p[0]-3,h*p[1]-3,6,6)});g.fillStyle='#5f7484';g.font='10px monospace';g.fillText('UAV ROUTE ▮  |  UGV ROUTE ▯  |  SENSOR COVER ○',8,h-8)}
+drawMap();addEventListener('resize',drawMap);
+setInterval(()=>{let n=new Date();$('#utc').textContent='UTC '+n.toISOString().slice(0,19).replace('T',' ');$('#local').textContent='LOCAL +08 '+new Date(Date.now()+8*3600e3).toISOString().slice(11,19)},500);
+</script>
+</body>
+  </html>
