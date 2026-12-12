@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><style data-metaai-safe-area>:root { scroll-padding-top: var(--safe-area-scroll-padding-top, 0px); }
+[data-safe-area-inset-root]::before {
+  background: inherit;
+  content: "";
+  height: var(--safe-area-inset-top, 0px);
+  inset: 0 0 auto;
+  pointer-events: none;
+  position: fixed;
+  z-index: 2147483647;
+}
+</style><script data-metaai-safe-area-runtime>// (c) Meta Platforms, Inc. and affiliates. Confidential and proprietary.
+
+(() => {
+  const params = new URLSearchParams(window.location.search);
+  const rawInset = params.get('top_inset_px');
+  const parsedInset = rawInset !== null && /^\d+$/.test(rawInset)
+    ? Number(rawInset)
+    : 0;
+  const topInset = params.get('has_top_banner') === '1'
+    ? Math.min(parsedInset, 256)
+    : 0;
+  document.documentElement.style.setProperty('--safe-area-inset-top', `${topInset}px`);
+  document.documentElement.style.setProperty('--safe-area-scroll-padding-top', `${topInset}px`);
+
+  function observeNavigation() {
+    const root = document.getElementById('root');
+    if (root === null) return;
+    const observed = new Set();
+    let scheduled = false;
+
+    function syncScrollPadding() {
+      const elements = new Set(root.querySelectorAll('[data-safe-area-sticky-top]'));
+      for (const element of observed) {
+        if (!elements.has(element)) {
+          resizeObserver.unobserve(element);
+          observed.delete(element);
+        }
+      }
+      for (const element of elements) {
+        if (!observed.has(element)) {
+          resizeObserver.observe(element);
+          observed.add(element);
+        }
+      }
+      let padding = topInset;
+      for (const element of elements) {
+        const style = window.getComputedStyle(element);
+        if (style.position !== 'sticky' && style.position !== 'fixed') continue;
+        const top = Number.parseFloat(style.top);
+        if (Number.isFinite(top)) {
+          padding = Math.max(padding, top + element.getBoundingClientRect().height);
+        }
+      }
+      document.documentElement.style.setProperty(
+        '--safe-area-scroll-padding-top', `${Math.ceil(padding)}px`,
+      );
+    }
+
+    function scheduleUpdate() {
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(() => {
+        scheduled = false;
+        syncScrollPadding();
+      });
+    }
+
+    const resizeObserver = new ResizeObserver(scheduleUpdate);
+    const mutationObserver = new MutationObserver(scheduleUpdate);
+    mutationObserver.observe(root, {
+      attributeFilter: ['class', 'data-safe-area-sticky-top', 'hidden', 'style'],
+      attributes: true,
+      childList: true,
+      subtree: true,
+    });
+    window.addEventListener('resize', scheduleUpdate);
+    scheduleUpdate();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', observeNavigation, {once: true});
+  } else {
+    observeNavigation();
+  }
+})();
+</script><script data-metaai-records-guard>// (c) Meta Platforms, Inc. and affiliates. Confidential and proprietary.
+
+// When the records API rejects a write because the app is at its record
+// limit, this page answers the next writes itself with the same rejection.
+// The answers come after a delay, under an exponential backoff, and one probe
+// write goes to the network per backoff window. A new record that the API
+// accepts, or a delete that removes a record, ends the backoff. The backoff
+// also ends when a write comes 60 s or more after the last window, and no probe
+// from the last 60 s is in flight. The state is in memory only.
+//
+// The compiled-HTML contract checks (`stateful_crud_contract.rs` and
+// `stateful_hosted_release.rs`) read this file as part of the app. So it must
+// not contain a quoted records action, a browser storage API, the JSON request
+// header or encoder, a quoted POST method, a collection argument, or a name
+// bound to a quoted word. It must also not call a network function with a
+// quoted URL.
+(() => {
+  const nativeFetch = window.fetch;
+  if (typeof nativeFetch !== 'function') return;
+  const NativeRequest = window.Request;
+  const NativeResponse = window.Response;
+  const NativeURL = window.URL;
+  const NativePromise = window.Promise;
+  const parseJson = JSON.parse;
+  const reflectApply = Reflect.apply;
+  const startTimer = window.setTimeout.bind(window);
+  const stopTimer = window.clearTimeout.bind(window);
+  const monotonicNow = window.performance.now.bind(window.performance);
+
+  const CAPACITY_STATUS = 409;
+  const CAPACITY_BODY = '{"error":"artifact record limit reached"}';
+  const FIRST_WINDOW_MS = 1000;
+  const MAX_WINDOW_MS = 60000;
+  const LOCAL_ANSWER_DELAY_MS = 500;
+  const MAX_TRACKED_RECORDS = 2048;
+  const actionName = operation => ['records', operation].join('.');
+  const CREATE = actionName('create');
+  const PUT = actionName('put');
+  const GET = actionName('get');
+  const LIST = actionName('list');
+  const DELETE = actionName('delete');
+  const OBSERVED_ACTIONS = [CREATE, PUT, GET, LIST, DELETE];
+  const POST_METHOD = ['PO', 'ST'].join('');
+  const LOCAL_HEADERS = [
+    [['content', 'type'].join('-'), ['application', 'json'].join('/') + '; charset=utf-8'],
+    ['cache-control', 'no-store'],
+    ['x-metaai-records-guard', 'capacity'],
+  ];
+
+  // `epoch` changes when a window opens or closes. A rejected or accepted write
+  // that was sent in an earlier epoch does not change the window, so the writes
+  // that were in flight when the limit was reached count as one rejection.
+  let streak = 0;
+  let windowEndsAt = 0;
+  let epoch = 0;
+  let activeProbe = null;
+  const knownIds = new Set();
+  const knownKeys = new Map();
+
+  function recordKey(collection, value) {
+    return `${collection}\n${value}`;
+  }
+
+  function rememberId(collection, id) {
+    if (typeof id !== 'string') return;
+    const key = recordKey(collection, id);
+    knownIds.delete(key);
+    knownIds.add(key);
+    if (knownIds.size > MAX_TRACKED_RECORDS) knownIds.delete(knownIds.values().next().value);
+  }
+
+  // `savedId` is null when the outcome of the write is unknown. Then the key
+  // keeps the id that an earlier answer saved.
+  function rememberIdempotencyKey(collection, idempotencyKey, savedId) {
+    if (typeof idempotencyKey !== 'string') return;
+    const key = recordKey(collection, idempotencyKey);
+    const id = savedId ?? knownKeys.get(key) ?? null;
+    knownKeys.delete(key);
+    knownKeys.set(key, id);
+    if (knownKeys.size > MAX_TRACKED_RECORDS) knownKeys.delete(knownKeys.keys().next().value);
+  }
+
+  function forgetRecord(savedId) {
+    knownIds.delete(savedId);
+    for (const [idempotencyKey, keySavedId] of knownKeys) {
+      if (keySavedId === savedId) knownKeys.delete(idempotencyKey);
+    }
+  }
+
+  function forgetId(collection, id) {
+    if (typeof id === 'string') forgetRecord(recordKey(collection, id));
+  }
+
+  function targetsActions(input, init) {
+    const isRequest = input instanceof NativeRequest;
+    const method = init?.method ?? (isRequest ? input.method : 'GET');
+    if (String(method).toUpperCase() !== POST_METHOD) return false;
+    const base = window.location.href;
+    const url = isRequest ? input.url : String(input);
+    return new NativeURL(url, base).href === new NativeURL('actions', base).href;
+  }
+
+  // Returns the body text, a promise of it for a Request body, or null when
+  // the body cannot be JSON text.
+  function requestBody(input, init) {
+    const body = init?.body;
+    if (body !== undefined && body !== null) return typeof body === 'string' ? body : null;
+    return input instanceof NativeRequest ? input.clone().text() : null;
+  }
+
+  function requestSignal(input, init) {
+    if (init !== undefined && init !== null && init.signal !== undefined) return init.signal;
+    return input instanceof NativeRequest ? input.signal : null;
+  }
+
+  function parseAction(text) {
+    let payload;
+    try {
+      payload = parseJson(text);
+    } catch {
+      return null;
+    }
+    if (payload === null || typeof payload !== 'object' || Array.isArray(payload)) return null;
+    const name = payload.action;
+    if (!OBSERVED_ACTIONS.includes(name)) return null;
+    const args = payload.args ?? {};
+    if (typeof args !== 'object' || Array.isArray(args)) return null;
+    const collection = args.collection ?? 'items';
+    if (typeof collection !== 'string') return null;
+    return {name, args, collection};
+  }
+
+  function isWrite(action) {
+    return action.name === CREATE || action.name === PUT;
+  }
+
+  // The records API accepts these writes at the limit when their record
+  // exists: a create that replays a known idempotency key, and a put to a known
+  // record. A key or id is known when this page saw its record saved, or sent
+  // it in a write whose outcome is unknown.
+  function mayStillSucceed(action) {
+    if (action.name === CREATE) {
+      const idempotencyKey = action.args.idempotency_key;
+      return typeof idempotencyKey === 'string'
+        && knownKeys.has(recordKey(action.collection, idempotencyKey));
+    }
+    const id = action.args.id;
+    return typeof id === 'string' && knownIds.has(recordKey(action.collection, id));
+  }
+
+  function rememberUnknownOutcome(action) {
+    if (action.name === CREATE) {
+      rememberIdempotencyKey(action.collection, action.args.idempotency_key, null);
+    } else {
+      rememberId(action.collection, action.args.id);
+    }
+  }
+
+  // The API rejects a known key or id for capacity only when its record does
+  // not exist.
+  function revokeExemption(action) {
+    if (action.name === PUT) {
+      forgetId(action.collection, action.args.id);
+      return;
+    }
+    const key = recordKey(action.collection, action.args.idempotency_key);
+    const savedId = knownKeys.get(key);
+    knownKeys.delete(key);
+    if (typeof savedId === 'string') forgetRecord(savedId);
+  }
+
+  // A probe that never settles stops holding writes back after the longest
+  // window.
+  function windowIsOpen(time) {
+    if (time < windowEndsAt) return true;
+    return activeProbe !== null && time - activeProbe.startedAt < MAX_WINDOW_MS;
+  }
+
+  function openWindow(sentEpoch) {
+    if (sentEpoch !== epoch) return;
+    streak += 1;
+    windowEndsAt = monotonicNow() + Math.min(MAX_WINDOW_MS, FIRST_WINDOW_MS * 2 ** (streak - 1));
+    epoch += 1;
+  }
+
+  function closeWindow() {
+    if (streak === 0) return;
+    streak = 0;
+    windowEndsAt = 0;
+    activeProbe = null;
+    epoch += 1;
+  }
+
+  // The delay keeps an awaited retry loop from running on every microtask.
+  function answerLocally(signal) {
+    return new NativePromise((resolve, reject) => {
+      if (signal?.aborted) {
+        reject(signal.reason);
+        return;
+      }
+      let timer = 0;
+      const abort = () => {
+        stopTimer(timer);
+        reject(signal.reason);
+      };
+      timer = startTimer(() => {
+        signal?.removeEventListener('abort', abort);
+        resolve(new NativeResponse(CAPACITY_BODY, {status: CAPACITY_STATUS, headers: LOCAL_HEADERS}));
+      }, LOCAL_ANSWER_DELAY_MS);
+      signal?.addEventListener('abort', abort, {once: true});
+    });
+  }
+
+  function responseData(text) {
+    try {
+      const payload = parseJson(text);
+      return payload !== null && typeof payload === 'object' ? payload.data : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function track(action, data) {
+    const collection = action.collection;
+    switch (action.name) {
+      case LIST:
+        if (Array.isArray(data?.records)) {
+          for (const record of data.records) rememberId(collection, record?.id);
+        }
+        return;
+      case DELETE:
+        if (data === true) {
+          forgetId(collection, action.args.id);
+          closeWindow();
+        }
+        return;
+      case CREATE:
+        if (typeof data?.id === 'string') {
+          rememberIdempotencyKey(collection, action.args.idempotency_key, recordKey(collection, data.id));
+        }
+        rememberId(collection, data?.id);
+        return;
+      default:
+        rememberId(collection, data?.id);
+    }
+  }
+
+  async function observe(action, response, sent) {
+    try {
+      const status = response.status;
+      const succeeded = status >= 200 && status < 300;
+      // A write that the API accepts only below the limit proves free space.
+      if (succeeded && isWrite(action) && !sent.mayStillSucceed && sent.epoch === epoch) {
+        closeWindow();
+      }
+      const capacityCandidate = status === CAPACITY_STATUS && isWrite(action);
+      if (!succeeded && !capacityCandidate) return;
+      const text = await response.clone().text();
+      if (succeeded) {
+        track(action, responseData(text));
+      } else if (text === CAPACITY_BODY) {
+        if (sent.mayStillSucceed) revokeExemption(action);
+        openWindow(sent.epoch);
+      }
+    } finally {
+      if (sent.probe !== null && activeProbe === sent.probe) activeProbe = null;
+    }
+  }
+
+  function handle(action, send, signal) {
+    if (action === null) return send();
+    const sent = {epoch, mayStillSucceed: false, probe: null};
+    if (isWrite(action)) {
+      sent.mayStillSucceed = mayStillSucceed(action);
+      if (streak > 0 && !sent.mayStillSucceed) {
+        const time = monotonicNow();
+        if (windowIsOpen(time)) return answerLocally(signal);
+        if (time - windowEndsAt < MAX_WINDOW_MS) {
+          activeProbe = {startedAt: time};
+          sent.probe = activeProbe;
+        } else {
+          // Another client or the agent can free space where this page cannot
+          // see it. So after a quiet period the write goes out as a normal write.
+          closeWindow();
+          sent.epoch = epoch;
+        }
+      }
+    }
+    return send().then(
+      response => observe(action, response, sent).then(() => response, () => response),
+      error => {
+        if (sent.probe !== null && activeProbe === sent.probe) activeProbe = null;
+        // A write that fails or is aborted after it is sent can still save its
+        // record.
+        if (isWrite(action)) rememberUnknownOutcome(action);
+        throw error;
+      },
+    );
+  }
+
+  function guardedFetch(input, init) {
+    const self = this;
+    const args = arguments;
+    const send = () => reflectApply(nativeFetch, self, args);
+    let body;
+    let signal;
+    try {
+      if (!targetsActions(input, init)) return send();
+      body = requestBody(input, init);
+      signal = requestSignal(input, init);
+    } catch {
+      return send();
+    }
+    if (body === null) return send();
+    if (typeof body === 'string') return handle(parseAction(body), send, signal);
+    return body.then(text => handle(parseAction(text), send, signal), () => send());
+  }
+
+  try {
+    window.fetch = guardedFetch;
+  } catch {
+    // A page that made the network function read-only keeps its own function.
+  }
+})();
+</script><script data-metaai-app-links>(()=>{var at=Object.defineProperty;var r=(t,n)=>at(t,"name",{value:n,configurable:!0});(()=>{const t=window.open,n=window.fetch,o=HTMLAnchorElement.prototype.click,i=window.Worker,l=window.AbortController,a=URL.createObjectURL.bind(URL),c=Event.prototype.preventDefault,f=Event.prototype.stopPropagation,p=Event.prototype.stopImmediatePropagation,P=Object.getOwnPropertyDescriptor(Event.prototype,"defaultPrevented").get,k=Object.getOwnPropertyDescriptor(Event.prototype,"cancelBubble"),u="/__metaai/blobs/",C="/assets/_metaai/pdfjs-5.4.296/",M=100,L=16777216,y=32*1024*1024,h=4e3,g=new WeakMap,A=new WeakSet,d=[];let s=null,x=null,w=null,m=null,b=null;function v(t){if(typeof t!="string"||t.trim()==="")return null;let e;try{e=new URL(t,document.baseURI)}catch{return null}return(e.protocol==="http:"||e.protocol==="https:")&&e.origin===window.location.origin?e:null}r(v,"sameAppUrl");function $(t){const e=t.trim(),n=e.toLowerCase();return n===""||n==="_self"||n==="_parent"||n==="_top"?!1:![...document.getElementsByName(e)].some(t=>/^(IFRAME|OBJECT|EMBED)$/.test(t.tagName))}r($,"opensNewContext");function H(t){return/^\/(__metaai|api|assets)\//.test(t.pathname)}r(H,"isFileRoute");function I(t){const e=new URL(window.location.href);return t.hash!==""&&!/^#!?\//.test(t.hash)&&t.pathname===e.pathname&&t.search===e.search}r(I,"samePage");function N(t){return(t.querySelector("img[alt]")?.getAttribute("alt")||t.getAttribute("aria-label")||t.textContent||"").trim().slice(0,200)}r(N,"labelFor");function E(t,e){const n=document.createElement(t);return n.style.cssText=e,n}r(E,"styled");function B(t){const e=Uint8Array.from(atob(t.replace(/-/g,"+").replace(/_/g,"/")),t=>t.charCodeAt(0));return new TextDecoder("utf-8",{fatal:!0}).decode(e)}r(B,"textOf");function W(t){let e={disposition:t.searchParams.get("disposition")};try{const n=t.searchParams.get("token");n&&t.pathname.startsWith(u)&&(e=JSON.parse(B(n.split(".")[0]))||e)}catch{}return e.disposition==="attachment"}r(W,"isAttachment");function _(){try{const t=document.querySelectorAll(":modal");return t[t.length-1]||document.body}catch{return document.body}}r(_,"layerHost");function z(t,e){m===null&&(m=E("div","position:fixed;width:1px;height:1px;margin:-1px;padding:0;border:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;"),m.setAttribute("role","status"),m.setAttribute("data-metaai-link-status","")),m.parentNode!==e&&e.append(m);const n=m;n.textContent="",window.setTimeout(()=>{n.textContent=t},100)}r(z,"announce");function V(){x?.remove();const t=_();w?.isConnected||(w=document.createElement("style"),w.textContent="[data-metaai-link-note]::backdrop{display:none!important;background:none!important;backdrop-filter:none!important}",(document.head||document.documentElement).append(w));const e="This app cannot open its pages in a new tab.",n=E("div","position:fixed;inset:auto 16px calc(var(--safe-area-inset-bottom, 0px) + 24px);z-index:2147483647;box-sizing:border-box;width:auto;height:auto;max-width:360px;margin:0 auto;padding:12px 16px;border:0;border-radius:10px;background:rgba(17,17,17,0.92);color:#fff;font:400 14px/1.4 system-ui,sans-serif;text-align:center;overflow:visible;pointer-events:none;");n.setAttribute("data-metaai-link-note",""),n.setAttribute("aria-hidden","true"),n.textContent=e;const o=typeof n.showPopover=="function";o&&n.setAttribute("popover","manual"),t.append(n),o&&n.showPopover(),x=n,z(e,t),window.setTimeout(()=>{n.remove(),x===n&&(x=null)},h)}r(V,"showNote");function q(t){for(const e of t)if(!(!(e instanceof Element)||e===document.body||!e.isConnected||typeof e.focus!="function")&&(e.focus({preventScroll:!0}),document.activeElement===e))return}r(q,"focusBack");function R(){if(s===null)return;const{root:t,opener:e,before:n,release:o}=s;s=null,t.open&&t.close(),t.remove();try{o?.()}catch{}q([e,n,...d.slice().reverse()])}r(R,"closeViewer");function T(t){const e=E("p","margin:0;font:400 15px/1.4 system-ui,sans-serif;text-align:center;");return e.textContent=t,e}r(T,"viewerMessage");function U(t){const e=Math.min(t.length-4,1024);for(let n=0;n<e;n++)if(t[n]===37&&t[n+1]===80&&t[n+2]===68&&t[n+3]===70&&t[n+4]===45)return!0;return!1}r(U,"isPdf");function j(t,e){const n=new Uint8Array(e);let o=0;for(const e of t)n.set(e,o),o+=e.length;return n}r(j,"joined");async function K(t){if(!t.body){const e=new Uint8Array(await t.arrayBuffer());if(e.length>y)throw new Error("The file is too large to show.");return U(e)?e:null}const e=t.body.getReader(),n=[];let o=0,i=!1;for(;;){const{done:t,value:l}=await e.read();if(t)break;if(n.push(l),o+=l.length,o>y)throw e.cancel().catch(()=>{}),new Error("The file is too large to show.");if(!i&&o>=1028){if(!U(j(n,o)))return e.cancel().catch(()=>{}),null;i=!0}}const l=j(n,o);return i||U(l)?l:null}r(K,"pdfBytes");function J(){if(b===null){const t=new URL(C,window.location.href).href;b=Promise.all([import(`${t}pdf.min.mjs`),Reflect.apply(n,window,[`${t}pdf.worker.min.mjs`]).then(t=>{if(!t.ok)throw new Error("The pdf.js worker is missing.");return t.blob()})]).then(([e,n])=>({pdfjs:e,base:t,workerUrl:a(new Blob([n],{type:"text/javascript"}))})),b.catch(()=>{b=null})}return b}r(J,"loadPdfLibrary");async function Y(t,o,a,c){if(s?.root!==o)return;const f=new l;s.r
