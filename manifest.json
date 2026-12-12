@@ -1,0 +1,24 @@
+{
+  "name": "LOGOS GRAPHOS Dashboard",
+  "short_name": "Logos Graphos",
+  "description": "Super Algorithm IS-HF/IS-HS V3.0 Terminal",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#02070d",
+  "theme_color": "#02070d",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "assets/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "assets/favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
