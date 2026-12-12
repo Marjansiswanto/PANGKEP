@@ -1,0 +1,20 @@
+# FIDI-SCIE - Jangan upload file rahasia ke git
+# File ini tidak mengganggu file lama, hanya mencegah kecelakaan upload
+
+# API Keys - JANGAN PERNAH DI-COMMIT
+.env
+.env.local
+.env.production
+*.key
+*api-key*
+*apikey*
+config.js
+secrets.json
+credentials.json
+
+# File lokal / OS
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
+.vscode/
