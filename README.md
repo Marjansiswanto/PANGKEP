@@ -10,9 +10,9 @@ File radar yang aktif adalah:
 👉 fidi-scie-aesa.html
 
 Link GitHub Pages:
-https://Marjansiswanto.github.io/fidi-scie-aesa.html
-Jika nama repo Anda bukan Marjansiswanto.github.io, ganti link di atas menjadi:
-https://Marjansiswanto.github.io/<nama-repo-anda>/fidi-scie-aesa.html
+https://Pangkep.fidi-scie.id/fidi-scie-aesa.html
+Jika nama repo Anda bukan Pangkep.fidi-scie.id, ganti link di atas menjadi:
+https://Pangkep.fidi-scie.id/<nama-repo-anda>/fidi-scie-aesa.html
 
 Struktur repo ini — jangan ubah file lama
 repo/
