@@ -3,423 +3,618 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>FIDI-SCIE - Weapon Engagement & HUD</title>
+    <title>FIDI-SCIE - WCS & Optics</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
         :root {
-            --bg: #04080d;
-            --panel: #0d131a;
-            --border: #1a2a3a;
-            --txt: #c0d8f0;
-            --dim: #5a7a90;
-            --green: #00ff66;
-            --cyan: #00ccff;
-            --amber: #ffaa00;
-            --red: #ff3333;
+            --bg: #04080d; --panel: #0d131a; --border: #1a2a3a;
+            --txt: #c0d8f0; --dim: #5a7a90; --green: #00ff66;
+            --cyan: #00ccff; --amber: #ffaa00; --red: #ff3333;
         }
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+
         body {
-            background: var(--bg);
-            color: var(--txt);
-            font-family: 'Share Tech Mono', monospace;
-            height: 100vh;
-            display: grid;
-            grid-template-columns: 300px 1fr 320px;
-            grid-template-rows: 50px 1fr 80px;
-            gap: 6px;
-            padding: 6px;
-            overflow: hidden;
+            background: var(--bg); color: var(--txt); font-family: 'Share Tech Mono', monospace;
+            height: 100vh; display: grid; grid-template-columns: 320px 1fr 300px;
+            grid-template-rows: 50px 1fr 80px; gap: 6px; padding: 6px; overflow: hidden;
         }
-        /* --- GLOBAL PANELS --- */
-        .panel {
-            background: var(--panel);
-            border: 1px solid var(--border);
-            padding: 10px;
-            display: flex;
-            flex-direction: column;
-            position: relative;
-        }
+
+        .panel { background: var(--panel); border: 1px solid var(--border); padding: 10px; display: flex; flex-direction: column; position: relative; }
         h2 { font-size: 12px; color: var(--cyan); border-bottom: 1px solid var(--border); padding-bottom: 5px; margin-bottom: 10px; display: flex; justify-content: space-between; }
         
         /* --- HEADER --- */
-        header {
-            grid-column: span 3;
-            display: flex; justify-content: space-between; align-items: center;
-            background: var(--panel); border: 1px solid var(--border); padding: 0 15px;
-        }
+        header { grid-column: span 3; display: flex; justify-content: space-between; align-items: center; background: var(--panel); border: 1px solid var(--border); padding: 0 15px; }
         .sys-title { color: var(--green); font-size: 16px; font-weight: bold; letter-spacing: 2px; }
         .sim-warn { color: var(--red); font-size: 12px; animation: blink 1s infinite; }
         @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
         
         .master-arm { display: flex; align-items: center; gap: 10px; }
-        .arm-btn {
-            background: rgba(255, 51, 51, 0.1); border: 2px solid var(--red); color: var(--red);
-            padding: 8px 20px; font-size: 14px; font-weight: bold; cursor: pointer;
-            text-transform: uppercase; transition: 0.2s; box-shadow: 0 0 10px rgba(255,51,51,0.2) inset;
-        }
+        .arm-btn { background: rgba(255, 51, 51, 0.1); border: 2px solid var(--red); color: var(--red); padding: 8px 20px; font-size: 14px; font-weight: bold; cursor: pointer; text-transform: uppercase; transition: 0.2s; }
         .arm-btn.armed { background: var(--red); color: #fff; box-shadow: 0 0 20px rgba(255,51,51,0.6); }
-        .arm-btn.safe { border-color: var(--green); color: var(--green); background: rgba(0,255,102,0.1); box-shadow: 0 0 10px rgba(0,255,102,0.2) inset;}
+        .arm-btn.safe { border-color: var(--green); color: var(--green); background: rgba(0,255,102,0.1); }
+
         /* --- LEFT PANEL (WEAPONS) --- */
-        .weapon-station { border: 1px solid var(--border); margin-bottom: 8px; padding: 8px; }
-        .weapon-station.active { border-color: var(--cyan); background: rgba(0, 204, 255, 0.05); }
+        .weapon-station { border: 1px solid var(--border); margin-bottom: 8px; padding: 10px; cursor: pointer; transition: 0.2s; }
+        .weapon-station:hover { border-color: var(--dim); }
+        .weapon-station.selected { border-color: var(--cyan); background: rgba(0, 204, 255, 0.1); box-shadow: 0 0 10px rgba(0, 204, 255, 0.2) inset; }
         .ws-header { display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; margin-bottom: 5px; }
         .ws-data { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); }
-        
         .status-armed { color: var(--red); font-weight: bold; }
         .status-rdy { color: var(--amber); font-weight: bold; }
         .status-safe { color: var(--green); }
-        /* --- CENTER PANEL (HUD) --- */
-        .hud-panel { padding: 0; background: #000; overflow: hidden; position: relative; }
-        canvas#hudCanvas { width: 100%; height: 100%; display: block; }
+        .status-empty { color: var(--dim); font-weight: bold; }
+
+        /* --- CENTER PANEL (CAMERA & HUD) --- */
+        .camera-panel { padding: 0; background: #000; position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center; transition: 0.3s; touch-action: none; }
         
-        .hud-overlay-text { position: absolute; color: var(--green); font-size: 12px; text-shadow: 0 0 5px var(--green); pointer-events: none; }
-        .hud-tl { top: 20px; left: 20px; }
-        .hud-tr { top: 20px; right: 20px; text-align: right; }
-        .hud-bl { bottom: 20px; left: 20px; }
-        .hud-br { bottom: 20px; right: 20px; text-align: right; }
-        /* --- RIGHT PANEL (TARGET INFO) --- */
-        .target-data { font-size: 11px; margin-bottom: 8px; }
-        .t-row { display: flex; justify-content: space-between; margin-bottom: 4px; border-bottom: 1px dashed var(--border); padding-bottom: 2px; }
+        video#videoFeed { width: 100%; height: 100%; object-fit: cover; z-index: 1; filter: grayscale(100%) sepia(100%) hue-rotate(70deg) contrast(150%) brightness(1.2); display: none; transition: transform 0.1s; }
+        .camera-panel.tgp-mode video#videoFeed.active { display: block; width: 85%; height: 85%; max-width: 600px; max-height: 600px; border-radius: 50%; border: 2px solid var(--cyan); box-shadow: 0 0 30px rgba(0, 204, 255, 0.2); }
+        .camera-panel.hud-mode video#videoFeed.active { display: block; width: 100%; height: 100%; border-radius: 0; border: none; box-shadow: none; }
+
+        canvas#hudCanvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
+        
+        .hud-overlay-text { position: absolute; color: var(--green); font-size: 12px; text-shadow: 0 0 5px var(--green); z-index: 3; pointer-events: none; line-height: 1.3; }
+        .hud-tl { top: 20px; left: 20px; } .hud-tr { top: 20px; right: 20px; text-align: right; }
+        .hud-bl { bottom: 20px; left: 20px; } .hud-br { bottom: 20px; right: 20px; text-align: right; }
+
+        /* --- RIGHT PANEL (TARGET & CAMERA CONTROLS) --- */
+        .t-row { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; border-bottom: 1px dashed var(--border); padding-bottom: 2px; }
         .t-val { color: #fff; font-weight: bold; }
-        
-        .lock-btn {
-            width: 100%; padding: 10px; background: rgba(255, 170, 0, 0.1); border: 1px solid var(--amber);
-            color: var(--amber); font-size: 14px; font-weight: bold; cursor: pointer; margin-top: 10px;
-            text-transform: uppercase; transition: 0.2s;
-        }
+        .cam-controls { margin-top: 15px; border-top: 1px solid var(--border); padding-top: 10px; }
+        .slider-container { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 11px; }
+        input[type=range] { flex: 1; accent-color: var(--cyan); }
+        .mode-btn { width: 100%; padding: 8px; background: rgba(0, 204, 255, 0.1); border: 1px solid var(--cyan); color: var(--cyan); font-size: 12px; font-weight: bold; cursor: pointer; margin-bottom: 5px; transition: 0.2s; text-transform: uppercase; }
+        .mode-btn.active { background: var(--cyan); color: #000; box-shadow: 0 0 10px var(--cyan); }
+        .lock-btn { border-color: var(--amber); color: var(--amber); background: rgba(255, 170, 0, 0.1); }
         .lock-btn.locked { background: var(--amber); color: #000; box-shadow: 0 0 15px var(--amber); }
+        .view-btn { border-color: var(--green); color: var(--green); background: rgba(0, 255, 102, 0.1); }
+        .view-btn.active { background: var(--green); color: #000; box-shadow: 0 0 10px var(--green); }
         
+        select { width: 100%; padding: 8px; background: #0d131a; color: var(--cyan); border: 1px solid var(--cyan); font-family: 'Share Tech Mono', monospace; font-size: 12px; margin-bottom: 10px; }
+
         /* --- FOOTER (FIRE CONTROLS) --- */
-        footer {
-            grid-column: span 3; display: flex; align-items: center; justify-content: space-between;
-            background: var(--panel); border: 1px solid var(--border); padding: 0 20px;
-        }
-        .fire-btn {
-            background: rgba(255, 51, 51, 0.1); border: 2px solid var(--red); color: var(--red);
-            padding: 15px 50px; font-size: 20px; font-weight: bold; cursor: pointer; letter-spacing: 3px;
-            border-radius: 5px; transition: 0.1s; box-shadow: 0 0 15px rgba(255,51,51,0.3);
-        }
+        footer { grid-column: span 3; display: flex; align-items: center; justify-content: space-between; background: var(--panel); border: 1px solid var(--border); padding: 0 20px; }
+        .fire-btn { background: rgba(255, 51, 51, 0.1); border: 2px solid var(--red); color: var(--red); padding: 15px 50px; font-size: 20px; font-weight: bold; cursor: pointer; letter-spacing: 3px; transition: 0.1s; }
         .fire-btn:active { background: var(--red); color: #fff; transform: scale(0.95); }
-        .fire-btn:disabled { opacity: 0.3; cursor: not-allowed; border-color: var(--dim); box-shadow: none; }
-        
-        .sys-log { font-size: 11px; color: var(--dim); width: 300px; height: 40px; overflow: hidden; line-height: 1.2; }
-        /* Responsive */
+        .fire-btn:disabled { opacity: 0.3; cursor: not-allowed; border-color: var(--dim); }
+        .sys-log { font-size: 11px; color: var(--dim); width: 400px; height: 40px; overflow: hidden; line-height: 1.4; }
+
         @media (max-width: 1024px) {
             body { grid-template-columns: 1fr; grid-template-rows: auto; overflow-y: auto; height: auto; display: flex; flex-direction: column; }
             header { flex-direction: column; gap: 10px; padding: 10px; height: auto; }
-            .hud-panel { height: 400px; }
+            .camera-panel { height: 400px; }
             footer { flex-direction: column; gap: 10px; padding: 15px; height: auto; }
             .fire-btn { width: 100%; }
+            .sys-log { width: 100%; text-align: center; }
         }
     </style>
 </head>
 <body>
-    <!-- HEADER -->
+
     <header>
-        <div class="sys-title">FIDI-SCIE // WEAPON CONTROL SYSTEM</div>
-        <div class="sim-warn">[ SIMULATION MODE - NO LIVE WEAPONS ]</div>
+        <div class="sys-title">FIDI-SCIE // WCS & OPTICS</div>
+        <div class="sim-warn">[ SIMULATION MODE ]</div>
         <div class="master-arm">
             <span style="font-size: 10px; color: var(--dim);">MASTER ARM</span>
             <button class="arm-btn safe" id="masterArmBtn">SAFE</button>
         </div>
     </header>
-    <!-- LEFT PANEL: WEAPON STORES -->
+
     <div class="panel">
-        <h2>WEAPON STORES <span style="color:var(--dim)">UCAV-MQ9</span></h2>
-        
-        <div class="weapon-station active" id="ws-1">
-            <div class="ws-header">
-                <span>STA 1: AGM-114 HELLFIRE</span>
-                <span class="status-rdy" id="ws1-status">READY</span>
-            </div>
-            <div class="ws-data"><span>QTY: 2</span><span>LASER GUIDED</span></div>
+        <h2>WEAPON STORES</h2>
+        <div class="weapon-station selected" id="ws-1" onclick="selectWeapon('AGM-114')">
+            <div class="ws-header"><span>AGM-114 HELLFIRE</span> <span class="status-rdy" id="agm-status">READY</span></div>
+            <div class="ws-data"><span>QTY: <span id="ammo-agm">2</span></span><span>LASER GUIDED</span></div>
         </div>
-        <div class="weapon-station" id="ws-2">
-            <div class="ws-header">
-                <span>STA 2: GBU-12 PAVEWAY</span>
-                <span class="status-safe" id="ws2-status">SAFE</span>
-            </div>
-            <div class="ws-data"><span>QTY: 1</span><span>GPS/LASER</span></div>
+        <div class="weapon-station" id="ws-2" onclick="selectWeapon('GBU-12')">
+            <div class="ws-header"><span>GBU-12 PAVEWAY</span> <span class="status-safe" id="gbu-status">SAFE</span></div>
+            <div class="ws-data"><span>QTY: <span id="ammo-gbu">1</span></span><span>GPS/LASER</span></div>
         </div>
-        <div class="weapon-station" id="ws-3">
-            <div class="ws-header">
-                <span>STA 3: 30MM CANNON</span>
-                <span class="status-rdy" id="ws3-status">READY</span>
-            </div>
-            <div class="ws-data"><span>AMMO: 1150</span><span>HEI-T</span></div>
+        <div class="weapon-station" id="ws-3" onclick="selectWeapon('30MM')">
+            <div class="ws-header"><span>30MM CANNON</span> <span class="status-rdy">READY</span></div>
+            <div class="ws-data"><span>AMMO: <span id="ammo-gun">1150</span></span><span>HEI-T</span></div>
         </div>
         <h2 style="margin-top: 20px;">SYSTEM HEALTH</h2>
-        <div class="t-row"><span>Fire Control Comp</span><span style="color:var(--green)">NOMINAL</span></div>
-        <div class="t-row"><span>Laser Designator</span><span style="color:var(--green)">ARMED</span></div>
-        <div class="t-row"><span>Data Link</span><span style="color:var(--green)">SECURE</span></div>
-        <div class="t-row"><span>Targeting Pod</span><span style="color:var(--green)">SLAVED</span></div>
+        <div class="t-row"><span>Optics Feed</span><span style="color:var(--red)" id="camStatus">OFFLINE</span></div>
+        <div class="t-row"><span>Fire Control</span><span style="color:var(--green)">NOMINAL</span></div>
     </div>
-    <!-- CENTER PANEL: HUD -->
-    <div class="panel hud-panel">
+
+    <div class="panel camera-panel tgp-mode" id="cameraContainer">
+        <video id="videoFeed" autoplay playsinline muted></video>
         <canvas id="hudCanvas"></canvas>
         
-        <div class="hud-overlay-text hud-tl">
-            FLIR: WHOT<br>
-            WPN: AGM-114<br>
-            LASER: ARM
-        </div>
-        <div class="hud-overlay-text hud-tr" id="hudLockStatus">
-            TGT: SEARCHING...
-        </div>
-        <div class="hud-overlay-text hud-bl">
-            SPD: <span id="hudSpd">0</span> KT<br>
-            ALT: <span id="hudAlt">0</span> FT
-        </div>
-        <div class="hud-overlay-text hud-br">
-            HDG: <span id="hudHdg">000</span>°<br>
-            RNG: <span id="hudRng">---</span> NM
-        </div>
+        <div class="hud-overlay-text hud-tl" id="hudWpnText">WPN: AGM-114<br>MODE: MANUAL</div>
+        <div class="hud-overlay-text hud-tr" id="hudLockStatus">SYS: STANDBY</div>
+        <div class="hud-overlay-text hud-bl">ZOOM: <span id="hudZoom">1.0</span>x<br>FLIR: WHOT</div>
+        <div class="hud-overlay-text hud-br" id="hudTargetData">RNG: ---<br>BRG: ---</div>
     </div>
-    <!-- RIGHT PANEL: TARGET DATA -->
+
     <div class="panel">
-        <h2>TARGET ENGAGEMENT</h2>
-        
-        <div class="target-data">
-            <div class="t-row"><span>TRACK ID</span><span class="t-val" id="tgtId">---</span></div>
-            <div class="t-row"><span>CLASSIFICATION</span><span class="t-val" id="tgtClass">---</span></div>
-            <div class="t-row"><span>BEARING</span><span class="t-val" id="tgtBrg">---</span></div>
-            <div class="t-row"><span>RANGE</span><span class="t-val" id="tgtRng">---</span></div>
-            <div class="t-row"><span>CLOSURE RATE</span><span class="t-val" id="tgtClosure">---</span></div>
-            <div class="t-row"><span>WEZ (Weapon Envelope)</span><span class="t-val" id="tgtWez">---</span></div>
+        <h2>TARGETING & OPTICS</h2>
+        <select id="standbyModeSelect" onchange="changeStandbyMode()">
+            <option value="GRID">STANDBY: TACTICAL GRID</option>
+            <option value="DSM">STANDBY: DSM/DTM SURFACE</option>
+        </select>
+        <button class="mode-btn view-btn" id="btnViewMode" onclick="toggleViewMode()">VIEW: TGP (CIRCULAR)</button>
+        <div class="cam-controls">
+            <div class="slider-container">
+                <span>ZOOM</span>
+                <input type="range" id="zoomSlider" min="1" max="5" step="0.1" value="1.0">
+            </div>
+            <button class="mode-btn active" id="btnManual" onclick="setLockMode('MANUAL')">MANUAL AIM</button>
+            <button class="mode-btn lock-btn" id="btnAuto" onclick="setLockMode('AUTO')">AUTO LOCK</button>
         </div>
-        <button class="lock-btn" id="lockBtn">DESIGNATE TARGET</button>
-        <h2 style="margin-top: 20px;">ENGAGEMENT RULES</h2>
-        <div style="font-size: 10px; color: var(--dim); line-height: 1.4;">
-            ROE: WEAPONS TIGHT.<br>
-            Requires positive ID and Master Arm. Human-in-the-loop confirmation mandatory before pickle.
-        </div>
+        <div class="t-row" style="margin-top: 15px;"><span>TRACK ID</span><span class="t-val" id="tgtId">---</span></div>
+        <div class="t-row"><span>CLASS</span><span class="t-val" id="tgtClass">---</span></div>
+        <div class="t-row"><span>RANGE</span><span class="t-val" id="tgtRng">---</span></div>
+        <button class="mode-btn" id="btnCamera" onclick="toggleCamera()" style="margin-top: 15px; border-color: var(--green); color: var(--green);">ACTIVATE OPTICS</button>
     </div>
-    <!-- FOOTER: FIRE CONTROL -->
+
     <footer>
-        <div class="sys-log" id="sysLog">SYS READY. Awaiting target designation...</div>
+        <div class="sys-log" id="sysLog">SYS READY. Awaiting optics activation...</div>
         <button class="fire-btn" id="fireBtn" disabled>PICKLE / FIRE</button>
-        <div style="font-size: 10px; color: var(--dim); text-align: right; width: 150px;">
-            TRIGGER: <span id="triggerStatus" style="color:var(--green)">SAFE</span><br>
-            STORES: <span id="storesStatus" style="color:var(--green)">FULL</span>
-        </div>
+        <div style="font-size: 10px; color: var(--dim); text-align: right; width: 150px;">TRIGGER: <span id="triggerStatus" style="color:var(--green)">SAFE</span></div>
     </footer>
-    <!-- JAVASCRIPT -->
+
     <script>
-        // --- ELEMENTS ---
+        let isArmed = false, currentWeapon = 'AGM-114', lockMode = 'MANUAL';
+        let isTargetLocked = false, isFiring = false, cameraStream = null;
+        let currentZoom = 1.0, viewMode = 'TGP', standbyMode = 'GRID'; 
+        let ammoAGM = 2, ammoGBU = 1, ammoGun = 1150;
+        let projectiles = [], explosions = [], tracers = [];
+        let targetData = { id: '', class: '', bearing: 0, range: 0 };
+
         const masterArmBtn = document.getElementById('masterArmBtn');
-        const lockBtn = document.getElementById('lockBtn');
         const fireBtn = document.getElementById('fireBtn');
         const sysLog = document.getElementById('sysLog');
         const hudLockStatus = document.getElementById('hudLockStatus');
-        
-        let isArmed = false;
-        let isTargetLocked = false;
-        let targetData = { id: '', class: '', bearing: 0, range: 0 };
-        let isMissileFlying = false;
-        // --- HUD CANVAS SETUP ---
+        const videoFeed = document.getElementById('videoFeed');
+        const cameraContainer = document.getElementById('cameraContainer');
+        const btnViewMode = document.getElementById('btnViewMode');
         const canvas = document.getElementById('hudCanvas');
         const ctx = canvas.getContext('2d');
+
         function resizeCanvas() {
-            const container = canvas.parentElement;
-            canvas.width = container.clientWidth;
-            canvas.height = container.clientHeight;
+            canvas.width = cameraContainer.clientWidth;
+            canvas.height = cameraContainer.clientHeight;
         }
         window.addEventListener('resize', resizeCanvas);
         resizeCanvas();
-        // --- LOGGING ---
+
+        let audioCtx;
+        function playSound(type) {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+            if (type === 'beep') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(1200, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'cannon') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(150, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.05);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.05);
+            } else if (type === 'explosion') {
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(100, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(10, audioCtx.currentTime + 1);
+                gain.gain.setValueAtTime(0.3, audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1);
+                osc.start(); osc.stop(audioCtx.currentTime + 1);
+            }
+            osc.connect(gain); gain.connect(audioCtx.destination);
+        }
+
         function logMsg(msg, color = 'var(--green)') {
             sysLog.innerHTML = `[${new Date().toISOString().slice(11, 19)}] <span style="color:${color}">${msg}</span>`;
         }
-        // --- MASTER ARM LOGIC ---
+
+        function changeStandbyMode() {
+            standbyMode = document.getElementById('standbyModeSelect').value;
+            logMsg(`STANDBY DISPLAY SET TO: ${standbyMode}`, "var(--cyan)");
+        }
+
+        function toggleViewMode() {
+            if (viewMode === 'TGP') {
+                viewMode = 'HUD'; cameraContainer.classList.remove('tgp-mode'); cameraContainer.classList.add('hud-mode');
+                btnViewMode.textContent = 'VIEW: TACTICAL HUD'; logMsg("OPTICS VIEW: TACTICAL HUD (FULLSCREEN).", "var(--cyan)");
+            } else {
+                viewMode = 'TGP'; cameraContainer.classList.remove('hud-mode'); cameraContainer.classList.add('tgp-mode');
+                btnViewMode.textContent = 'VIEW: TGP (CIRCULAR)'; logMsg("OPTICS VIEW: TGP (CIRCULAR).", "var(--cyan)");
+            }
+        }
+
+        async function toggleCamera() {
+            const btn = document.getElementById('btnCamera');
+            const camStatus = document.getElementById('camStatus');
+
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                videoFeed.srcObject = null; videoFeed.classList.remove('active'); cameraStream = null;
+                btn.textContent = 'ACTIVATE OPTICS'; btn.style.color = 'var(--green)'; btn.style.borderColor = 'var(--green)';
+                camStatus.textContent = 'OFFLINE'; camStatus.style.color = 'var(--red)';
+                logMsg("OPTICS DISCONNECTED. RETURNING TO STANDBY.", "var(--amber)");
+                hudLockStatus.innerHTML = `SYS: STANDBY`;
+            } else {
+                try {
+                    logMsg("REQUESTING CAMERA ACCESS...", "var(--cyan)");
+                    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+                    videoFeed.srcObject = cameraStream; videoFeed.classList.add('active');
+                    btn.textContent = 'DISCONNECT OPTICS'; btn.style.color = 'var(--red)'; btn.style.borderColor = 'var(--red)';
+                    camStatus.textContent = 'ONLINE'; camStatus.style.color = 'var(--green)';
+                    logMsg("OPTICS ONLINE. SENSOR FEED ACTIVE.", "var(--red)");
+                    
+                    // Jika target sudah terkunci dari radar sebelumnya, tetap tampilkan
+                    if (isTargetLocked) {
+                        hudLockStatus.innerHTML = `TGT: LOCKED<br>${targetData.id}`;
+                    } else {
+                        hudLockStatus.innerHTML = `TGT: SEARCHING...`;
+                    }
+                } catch (err) {
+                    logMsg("ERR: CAMERA DENIED OR NOT FOUND.", "var(--red)");
+                }
+            }
+        }
+
+        document.getElementById('zoomSlider').addEventListener('input', (e) => {
+            currentZoom = parseFloat(e.target.value);
+            document.getElementById('hudZoom').textContent = currentZoom.toFixed(1);
+            videoFeed.style.transform = `scale(${currentZoom})`;
+        });
+
+        function selectWeapon(wpn) {
+            if (isFiring) return;
+            currentWeapon = wpn;
+            document.querySelectorAll('.weapon-station').forEach(el => el.classList.remove('selected'));
+            if (wpn === 'AGM-114') document.getElementById('ws-1').classList.add('selected');
+            if (wpn === 'GBU-12') document.getElementById('ws-2').classList.add('selected');
+            if (wpn === '30MM') document.getElementById('ws-3').classList.add('selected');
+            document.getElementById('hudWpnText').innerHTML = `WPN: ${wpn}<br>MODE: ${lockMode}`;
+            logMsg(`WEAPON SELECTED: ${wpn}`);
+            updateFireButton();
+        }
+
         masterArmBtn.addEventListener('click', () => {
             isArmed = !isArmed;
             if (isArmed) {
-                masterArmBtn.textContent = 'ARMED';
-                masterArmBtn.className = 'arm-btn armed';
-                document.getElementById('triggerStatus').textContent = 'ARMED';
-                document.getElementById('triggerStatus').style.color = 'var(--red)';
-                document.getElementById('ws2-status').textContent = 'READY';
-                document.getElementById('ws2-status').className = 'status-rdy';
+                masterArmBtn.textContent = 'ARMED'; masterArmBtn.className = 'arm-btn armed';
+                document.getElementById('triggerStatus').textContent = 'ARMED'; document.getElementById('triggerStatus').style.color = 'var(--red)';
                 logMsg("MASTER ARM: ENGAGED. WEAPONS FREE.", "var(--red)");
             } else {
-                masterArmBtn.textContent = 'SAFE';
-                masterArmBtn.className = 'arm-btn safe';
-                document.getElementById('triggerStatus').textContent = 'SAFE';
-                document.getElementById('triggerStatus').style.color = 'var(--green)';
-                document.getElementById('ws2-status').textContent = 'SAFE';
-                document.getElementById('ws2-status').className = 'status-safe';
-                logMsg("MASTER ARM: SAFE. WEAPONS HOLD.");
-                // Force unlock if disarmed
-                if (isTargetLocked) lockBtn.click();
+                masterArmBtn.textContent = 'SAFE'; masterArmBtn.className = 'arm-btn safe';
+                document.getElementById('triggerStatus').textContent = 'SAFE'; document.getElementById('triggerStatus').style.color = 'var(--green)';
+                logMsg("MASTER ARM: SAFE.");
+                if (isTargetLocked) setLockMode('MANUAL');
             }
             updateFireButton();
         });
-        // --- TARGET LOCK LOGIC ---
-        lockBtn.addEventListener('click', () => {
-            if (!isTargetLocked) {
-                // Simulate locking onto a target
-                isTargetLocked = true;
-                targetData = {
-                    id: 'TRK-' + Math.floor(Math.random()*9000 + 1000),
-                    class: 'ARMORED VEHICLE',
-                    bearing: Math.floor(Math.random() * 360),
-                    range: (Math.random() * 5 + 1).toFixed(2) // 1-6 NM
-                };
-                
-                // Update UI
-                lockBtn.textContent = 'BREAK LOCK';
-                lockBtn.classList.add('locked');
-                hudLockStatus.textContent = 'TGT: LOCKED';
-                hudLockStatus.style.color = 'var(--red)';
-                
-                document.getElementById('tgtId').textContent = targetData.id;
-                document.getElementById('tgtClass').textContent = targetData.class;
-                document.getElementById('tgtBrg').textContent = targetData.bearing + '°';
-                document.getElementById('tgtRng').textContent = targetData.range + ' NM';
-                document.getElementById('tgtClosure').textContent = '120 KT';
-                document.getElementById('tgtWez').textContent = 'IN RANGE';
-                document.getElementById('tgtWez').style.color = 'var(--green)';
-                
-                logMsg(`TARGET LOCKED: ${targetData.id}. Awaiting authorization.`, "var(--amber)");
+
+        function setLockMode(mode) {
+            // Jangan blokir jika target sudah di-lock dari radar
+            if (!cameraStream && !isTargetLocked) { logMsg("ERR: ACTIVATE OPTICS FIRST.", "var(--red)"); return; }
+            
+            lockMode = mode;
+            document.getElementById('hudWpnText').innerHTML = `WPN: ${currentWeapon}<br>MODE: ${lockMode}`;
+            
+            if (mode === 'MANUAL') {
+                document.getElementById('btnManual').classList.add('active');
+                document.getElementById('btnAuto').classList.remove('active', 'locked');
+                document.getElementById('btnAuto').textContent = 'AUTO LOCK';
+                isTargetLocked = false; hudLockStatus.innerHTML = 'TGT: SEARCHING...'; logMsg("AIM MODE: MANUAL.");
             } else {
-                isTargetLocked = false;
-                lockBtn.textContent = 'DESIGNATE TARGET';
-                lockBtn.classList.remove('locked');
-                hudLockStatus.textContent = 'TGT: SEARCHING...';
-                hudLockStatus.style.color = 'var(--green)';
-                
-                document.getElementById('tgtId').textContent = '---';
-                document.getElementById('tgtClass').textContent = '---';
-                document.getElementById('tgtBrg').textContent = '---';
-                document.getElementById('tgtRng').textContent = '---';
-                document.getElementById('tgtClosure').textContent = '---';
-                document.getElementById('tgtWez').textContent = '---';
-                
-                logMsg("TARGET LOCK BROKEN.");
+                document.getElementById('btnManual').classList.remove('active');
+                document.getElementById('btnAuto').classList.add('active');
+                simulateAutoLock();
             }
             updateFireButton();
-        });
-        function updateFireButton() {
-            if (isArmed && isTargetLocked && !isMissileFlying) {
-                fireBtn.disabled = false;
-            } else {
-                fireBtn.disabled = true;
-            }
         }
-        // --- FIRE CONTROL LOGIC ---
-        fireBtn.addEventListener('click', () => {
-            if (!isArmed || !isTargetLocked || isMissileFlying) return;
-            isMissileFlying = true;
-            fireBtn.disabled = true;
-            logMsg(`FOX TWO! ${targetData.id} ENGAGED.`, "var(--red)");
-            
-            document.getElementById('storesStatus').textContent = '1X AGM-114';
-            document.getElementById('ws-1').querySelector('.ws-header span:last-child').textContent = 'EMPTY';
-            document.getElementById('ws-1').querySelector('.ws-header span:last-child').className = 'status-safe';
-            document.getElementById('ws-1').querySelector('.ws-data span:first-child').textContent = 'QTY: 1';
-            // Reset after 5 seconds (Impact)
-            setTimeout(() => {
-                logMsg(`SPLASH. ${targetData.id} DESTROYED.`, "var(--amber)");
-                isMissileFlying = false;
-                lockBtn.click(); // Break lock after impact
-                // Reset stores for demo
-                setTimeout(() => {
-                    document.getElementById('storesStatus').textContent = 'FULL';
-                    const ws1 = document.getElementById('ws-1');
-                    ws1.querySelector('.ws-header span:last-child').textContent = 'READY';
-                    ws1.querySelector('.ws-header span:last-child').className = 'status-rdy';
-                    ws1.querySelector('.ws-data span:first-child').textContent = 'QTY: 2';
-                }, 3000);
-            }, 5000);
-        });
-        // --- HUD RENDERING ANIMATION ---
-        let flightSpeed = 240;
-        let flightAlt = 24100;
-        let flightHdg = 42;
-        let time = 0;
-        function drawHUD() {
-            const w = canvas.width, h = canvas.height;
-            const cx = w/2, cy = h/2;
-            
-            ctx.clearRect(0, 0, w, h);
-            
-            // Basic color
-            ctx.strokeStyle = 'rgba(0, 255, 102, 0.8)';
-            ctx.fillStyle = 'rgba(0, 255, 102, 0.8)';
-            ctx.lineWidth = 2;
-            ctx.font = '14px monospace';
-            ctx.textAlign = 'center';
-            // 1. Flight Path Marker (Waterline)
-            ctx.beginPath();
-            ctx.moveTo(cx, cy - 20); ctx.lineTo(cx - 15, cy); ctx.lineTo(cx, cy + 20); ctx.lineTo(cx + 15, cy); ctx.closePath();
-            ctx.stroke();
-            
-            // 2. Pitch Ladder (Simulated)
-            for (let i = -3; i <= 3; i++) {
-                if (i === 0) continue;
-                let y = cy + i * 50;
-                ctx.beginPath();
-                ctx.moveTo(cx - 60, y); ctx.lineTo(cx - 20, y);
-                ctx.moveTo(cx + 20, y); ctx.lineTo(cx + 60, y);
-                ctx.stroke();
-                ctx.fillText(Math.abs(i*10).toString(), cx - 80, y + 5);
-                ctx.fillText(Math.abs(i*10).toString(), cx + 80, y + 5);
-            }
-            // 3. Heading Tape (Top)
-            ctx.beginPath();
-            ctx.moveTo(cx - 150, 40); ctx.lineTo(cx + 150, 40);
-            ctx.stroke();
-            ctx.fillText(flightHdg.toString().padStart(3, '0'), cx, 30);
-            // 4. Target Reticle (If Locked)
+
+        function simulateAutoLock() {
+            const btn = document.getElementById('btnAuto');
             if (isTargetLocked) {
-                // Draw target box that moves slightly based on time
-                let tx = cx + Math.sin(time) * 100;
-                let ty = cy + Math.cos(time * 1.5) * 50;
-                
-                // Target Box
-                ctx.strokeStyle = 'var(--red)'; // Red for lock
-                ctx.strokeRect(tx - 30, ty - 30, 60, 60);
-                
-                // Corner brackets
-                ctx.lineWidth = 3;
-                ctx.beginPath();
-                ctx.moveTo(tx - 35, ty - 20); ctx.lineTo(tx - 35, ty - 35); ctx.lineTo(tx - 20, ty - 35);
-                ctx.moveTo(tx + 35, ty - 20); ctx.lineTo(tx + 35, ty - 35); ctx.lineTo(tx + 20, ty - 35);
-                ctx.moveTo(tx - 35, ty + 20); ctx.lineTo(tx - 35, ty + 35); ctx.lineTo(tx - 20, ty + 35);
-                ctx.moveTo(tx + 35, ty + 20); ctx.lineTo(tx + 35, ty + 35); ctx.lineTo(tx + 20, ty + 35);
-                ctx.stroke();
-                
-                // Dashed line from center to target
-                ctx.setLineDash([5, 5]);
-                ctx.lineWidth = 1;
-                ctx.strokeStyle = 'rgba(255, 51, 51, 0.5)';
-                ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tx, ty); ctx.stroke();
-                ctx.setLineDash([]);
-                // Target Data text near box
-                ctx.fillStyle = 'var(--red)';
-                ctx.fillText("AGM-114", tx, ty - 45);
+                isTargetLocked = false; btn.classList.remove('locked'); btn.textContent = 'AUTO LOCK';
+                hudLockStatus.innerHTML = 'TGT: SEARCHING...'; logMsg("TARGET LOCK BROKEN.");
+                updateFireButton(); return;
             }
-            // 5. Simulated Flight Data (Updating)
-            time += 0.02;
-            if (Math.floor(time*100) % 10 === 0) {
-                flightSpeed = Math.floor(230 + Math.random() * 20);
-                flightAlt = Math.floor(24000 + Math.random() * 200);
-                document.getElementById('hudSpd').textContent = flightSpeed;
-                document.getElementById('hudAlt').textContent = flightAlt;
-                if (isTargetLocked) {
-                    document.getElementById('hudRng').textContent = targetData.range;
-                    document.getElementById('hudHdg').textContent = targetData.bearing.toString().padStart(3, '0');
-                } else {
-                    document.getElementById('hudRng').textContent = '---';
-                    document.getElementById('hudHdg').textContent = flightHdg.toString().padStart(3, '0');
+            btn.textContent = 'LOCKING...'; hudLockStatus.innerHTML = `TGT: ACQUIRING...<br>WAITING TO LOCK`;
+            logMsg("AUTO-LOCK ACQUIRING TARGET...", "var(--amber)");
+            setTimeout(() => {
+                isTargetLocked = true; playSound('beep');
+                btn.textContent = 'BREAK LOCK'; btn.classList.add('locked');
+                hudLockStatus.innerHTML = `TGT: LOCKED<br>${targetData.id || 'UNKNOWN'}`;
+                document.getElementById('tgtId').textContent = targetData.id || 'UNKNOWN';
+                document.getElementById('tgtClass').textContent = targetData.class || 'WIFI OBJECT';
+                document.getElementById('tgtRng').textContent = targetData.range + ' m'; 
+                logMsg(`TARGET LOCKED: ${targetData.id}.`, "var(--red)");
+                updateFireButton();
+            }, 2000);
+        }
+
+        function updateFireButton() {
+            let hasAmmo = false;
+            if (currentWeapon === 'AGM-114' && ammoAGM > 0) hasAmmo = true;
+            if (currentWeapon === 'GBU-12' && ammoGBU > 0) hasAmmo = true;
+            if (currentWeapon === '30MM' && ammoGun > 0) hasAmmo = true;
+            if (isArmed && isTargetLocked && !isFiring && hasAmmo) { fireBtn.disabled = false; } else { fireBtn.disabled = true; }
+        }
+
+        fireBtn.addEventListener('click', () => {
+            if (!isArmed || !isTargetLocked || isFiring) return;
+            isFiring = true; fireBtn.disabled = true;
+            const w = canvas.width, h = canvas.height;
+            const tx = w/2 + Math.sin(time) * 80; const ty = h/2 + Math.cos(time * 1.3) * 50;
+            let rangeKm = parseFloat(targetData.range) / 1000;
+            if (isNaN(rangeKm) || rangeKm <= 0) rangeKm = 1;
+
+            if (currentWeapon === 'AGM-114') {
+                ammoAGM--; document.getElementById('ammo-agm').textContent = ammoAGM;
+                if(ammoAGM === 0) { document.getElementById('agm-status').textContent = 'EMPTY'; document.getElementById('agm-status').className = 'status-empty'; }
+                logMsg(`FOX TWO! AGM-114 LAUNCHED AT ${targetData.id}.`, "var(--red)");
+                let flightTime = (rangeKm / 0.45) * 1000; if (flightTime < 1000) flightTime = 1000;
+                projectiles.push({ type: 'MISSILE', startX: w/2, startY: h/2, targetX: tx, targetY: ty, startTime: performance.now(), duration: flightTime });
+                setTimeout(() => {
+                    playSound('explosion'); explosions.push({ x: tx, y: ty, time: performance.now() });
+                    logMsg(`SPLASH. ${targetData.id} DESTROYED.`, "var(--amber)");
+                    isFiring = false; setLockMode('MANUAL');
+                }, flightTime); 
+            } else if (currentWeapon === 'GBU-12') {
+                ammoGBU--; document.getElementById('ammo-gbu').textContent = ammoGBU;
+                if(ammoGBU === 0) { document.getElementById('gbu-status').textContent = 'EMPTY'; document.getElementById('gbu-status').className = 'status-empty'; }
+                logMsg(`PICKLE! GBU-12 RELEASED ON ${targetData.id}.`, "var(--amber)");
+                let flightTime = (rangeKm / 0.25) * 1000; if (flightTime < 2000) flightTime = 2000;
+                projectiles.push({ type: 'BOMB', startX: w/2, startY: h/2, targetX: tx, targetY: ty, startTime: performance.now(), duration: flightTime });
+                setTimeout(() => {
+                    playSound('explosion'); explosions.push({ x: tx, y: ty, time: performance.now() });
+                    logMsg(`IMPACT. ${targetData.id} DESTROYED.`, "var(--amber)");
+                    isFiring = false; setLockMode('MANUAL');
+                }, flightTime); 
+            } else if (currentWeapon === '30MM') {
+                logMsg(`GUNS GUNS GUNS! ENGAGING ${targetData.id}.`, "var(--red)");
+                let burstCount = 0;
+                let gunInterval = setInterval(() => {
+                    burstCount++; ammoGun -= 20; if(ammoGun < 0) ammoGun = 0; document.getElementById('ammo-gun').textContent = ammoGun;
+                    playSound('cannon');
+                    tracers.push({ startX: w/2, startY: h/2, targetX: tx, targetY: ty, time: performance.now() });
+                    if(burstCount >= 10 || ammoGun === 0) {
+                        clearInterval(gunInterval); playSound('explosion'); explosions.push({ x: tx, y: ty, time: performance.now() });
+                        logMsg(`CEASE FIRE. ${targetData.id} NEUTRALIZED.`, "var(--amber)");
+                        isFiring = false; setLockMode('MANUAL');
+                    }
+                }, 100);
+            }
+        });
+
+        // --- SISTEM ZOOM & AIMING (TOUCH & MOUSE) ---
+        let manualX = 0, manualY = 0; let time = 0;
+        let initialPinchDistance = 0; let initialZoomOnPinch = 1.0;
+
+        function getDistance(touch1, touch2) {
+            const dx = touch1.clientX - touch2.clientX;
+            const dy = touch1.clientY - touch2.clientY;
+            return Math.hypot(dx, dy);
+        }
+
+        cameraContainer.addEventListener('touchstart', (e) => {
+            if (e.touches.length === 2 && cameraStream) {
+                initialPinchDistance = getDistance(e.touches[0], e.touches[1]);
+                initialZoomOnPinch = currentZoom;
+            }
+        });
+
+        cameraContainer.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (!cameraStream) return;
+            if (e.touches.length === 2) {
+                let currentDistance = getDistance(e.touches[0], e.touches[1]);
+                if (initialPinchDistance > 0) {
+                    let zoomRatio = currentDistance / initialPinchDistance;
+                    let newZoom = initialZoomOnPinch * zoomRatio;
+                    newZoom = Math.max(1.0, Math.min(5.0, newZoom));
+                    currentZoom = newZoom;
+                    videoFeed.style.transform = `scale(${currentZoom})`;
+                    document.getElementById('hudZoom').textContent = currentZoom.toFixed(1);
+                    document.getElementById('zoomSlider').value = currentZoom;
                 }
+            } else if (e.touches.length === 1) {
+                updateManualAim(e.touches[0]);
             }
+        }, { passive: false });
+
+        cameraContainer.addEventListener('touchend', () => { initialPinchDistance = 0; });
+
+        cameraContainer.addEventListener('wheel', (e) => {
+            if (!cameraStream) return;
+            e.preventDefault();
+            if (e.deltaY < 0) { currentZoom += 0.1; } else { currentZoom -= 0.1; }
+            currentZoom = Math.max(1.0, Math.min(5.0, currentZoom));
+            videoFeed.style.transform = `scale(${currentZoom})`;
+            document.getElementById('hudZoom').textContent = currentZoom.toFixed(1);
+            document.getElementById('zoomSlider').value = currentZoom;
+        }, { passive: false });
+
+        cameraContainer.addEventListener('mousemove', (e) => {
+            if (e.buttons === 1) { updateManualAim(e); }
+        });
+
+        function updateManualAim(e) {
+            if (lockMode !== 'MANUAL' || !cameraStream) return;
+            const rect = cameraContainer.getBoundingClientRect();
+            let mx = e.clientX - rect.left; let my = e.clientY - rect.top;
+            if (viewMode === 'TGP') {
+                const cx = rect.width / 2; const cy = rect.height / 2;
+                const maxRadius = Math.min(rect.width, rect.height) * 0.85 / 2;
+                const dist = Math.hypot(mx - cx, my - cy);
+                if (dist > maxRadius) { const angle = Math.atan2(my - cy, mx - cx); mx = cx + Math.cos(angle) * maxRadius; my = cy + Math.sin(angle) * maxRadius; }
+            }
+            manualX = mx; manualY = my;
+        }
+
+        function drawHUD() {
+            const w = canvas.width, h = canvas.height; const cx = w/2, cy = h/2;
+            ctx.clearRect(0, 0, w, h); time += 0.05;
+
+            // JIKA KAMERA MATI (STANDBY MODE)
+            if (!cameraStream) {
+                drawStandbyMap(w, h);
+                
+                // TAMPILKAN TARGET DI STANDBY MAP JIKA ADA DARI RADAR
+                if (targetData.id !== '') {
+                    ctx.strokeStyle = 'var(--red)'; ctx.lineWidth = 2;
+                    // Gambar kotak target di tengah peta standby
+                    ctx.strokeRect(cx - 30, cy - 30, 60, 60);
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 40, cy); ctx.lineTo(cx + 40, cy);
+                    ctx.moveTo(cx, cy - 40); ctx.lineTo(cx, cy + 40);
+                    ctx.stroke();
+                    
+                    ctx.fillStyle = 'var(--red)'; ctx.font = '12px monospace'; ctx.textAlign = 'center';
+                    ctx.fillText(`TGT: ${targetData.id}`, cx, cy - 45);
+                    ctx.fillText(`${targetData.range}m / ${targetData.bearing}°`, cx, cy + 55);
+                }
+                
+                requestAnimationFrame(drawHUD);
+                return;
+            }
+
+            // JIKA KAMERA NYALA
+            if (viewMode === 'TGP') {
+                ctx.strokeStyle = 'rgba(0, 204, 255, 0.4)'; ctx.lineWidth = 1;
+                const maxRadius = Math.min(w, h) * 0.85 / 2;
+                ctx.beginPath(); ctx.arc(cx, cy, maxRadius * 0.8, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.arc(cx, cy, maxRadius * 0.4, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(cx, cy - maxRadius); ctx.lineTo(cx, cy + maxRadius); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(cx - maxRadius, cy); ctx.lineTo(cx + maxRadius, cy); ctx.stroke();
+            } else {
+                ctx.strokeStyle = 'rgba(0, 255, 102, 0.6)'; ctx.lineWidth = 2; ctx.font = '14px monospace'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0, 255, 102, 0.8)';
+                for (let i = -3; i <= 3; i++) {
+                    if (i === 0) continue;
+                    let y = cy + i * 40;
+                    ctx.beginPath(); ctx.moveTo(cx - 50, y); ctx.lineTo(cx - 20, y);
+                    ctx.moveTo(cx + 20, y); ctx.lineTo(cx + 50, y); ctx.stroke();
+                }
+                ctx.beginPath(); ctx.moveTo(cx - 100, 30); ctx.lineTo(cx + 100, 30); ctx.stroke();
+                ctx.fillText("042", cx, 20);
+            }
+
+            let tx = cx + Math.sin(time) * 80; let ty = cy + Math.cos(time * 1.3) * 50;
+            
+            if (lockMode === 'MANUAL') {
+                if (manualX === 0 && manualY === 0) { manualX = cx; manualY = cy; }
+                tx = manualX; ty = manualY;
+                ctx.strokeStyle = 'var(--green)'; ctx.lineWidth = 2;
+                ctx.strokeRect(tx - 20, ty - 20, 40, 40);
+                ctx.beginPath();
+                ctx.moveTo(tx, ty - 30); ctx.lineTo(tx, ty - 10);
+                ctx.moveTo(tx, ty + 10); ctx.lineTo(tx, ty + 30);
+                ctx.moveTo(tx - 30, ty); ctx.lineTo(tx - 10, ty);
+                ctx.moveTo(tx + 10, ty); ctx.lineTo(tx + 30, ty);
+                ctx.stroke();
+            } else if (lockMode === 'AUTO' && isTargetLocked) {
+                ctx.strokeStyle = 'var(--red)'; ctx.lineWidth = 2;
+                ctx.strokeRect(tx - 25, ty - 25, 50, 50);
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(tx - 30, ty - 15); ctx.lineTo(tx - 30, ty - 30); ctx.lineTo(tx - 15, ty - 30);
+                ctx.moveTo(tx + 30, ty - 15); ctx.lineTo(tx + 30, ty - 30); ctx.lineTo(tx + 15, ty - 30);
+                ctx.moveTo(tx - 30, ty + 15); ctx.lineTo(tx - 30, ty + 30); ctx.lineTo(tx - 15, ty + 30);
+                ctx.moveTo(tx + 30, ty + 15); ctx.lineTo(tx + 30, ty + 30); ctx.lineTo(tx + 15, ty + 30);
+                ctx.stroke();
+                ctx.fillStyle = 'var(--red)'; ctx.font = '10px monospace';
+                ctx.fillText(targetData.id, tx + 35, ty - 5);
+            }
+
+            // Efek Tracer & Ledakan
+            tracers = tracers.filter(t => performance.now() - t.time < 200);
+            tracers.forEach(t => { ctx.strokeStyle = 'rgba(255, 255, 0, 0.8)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(t.startX, t.startY); ctx.lineTo(t.targetX, t.targetY); ctx.stroke(); });
+
+            projectiles = projectiles.filter(p => performance.now() - p.startTime < p.duration);
+            projectiles.forEach(p => {
+                let progress = (performance.now() - p.startTime) / p.duration;
+                let currX = p.startX + (p.targetX - p.startX) * progress;
+                let currY = p.startY + (p.targetY - p.startY) * progress;
+                if (p.type === 'MISSILE') { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(currX, currY, 3, 0, Math.PI*2); ctx.fill(); ctx.fillStyle = 'rgba(200, 200, 200, 0.4)'; ctx.beginPath(); ctx.arc(currX, currY, 6, 0, Math.PI*2); ctx.fill(); }
+                else if (p.type === 'BOMB') { ctx.fillStyle = 'var(--amber)'; ctx.fillRect(currX-2, currY-4, 4, 8); }
+            });
+
+            explosions = explosions.filter(e => performance.now() - e.time < 1000);
+            explosions.forEach(e => {
+                let progress = (performance.now() - e.time) / 1000; let radius = progress * 40;
+                ctx.fillStyle = `rgba(255, 100, 0, ${1 - progress})`; ctx.beginPath(); ctx.arc(e.x, e.y, radius, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = `rgba(255, 255, 0, ${1 - progress})`; ctx.beginPath(); ctx.arc(e.x, e.y, radius*0.6, 0, Math.PI*2); ctx.fill();
+            });
+
             requestAnimationFrame(drawHUD);
         }
-        // Start HUD
-        resizeCanvas();
+
+        function drawStandbyMap(w, h) {
+            const cx = w/2, cy = h/2;
+            ctx.fillStyle = '#04080d'; ctx.fillRect(0, 0, w, h);
+
+            if (standbyMode === 'GRID') {
+                ctx.strokeStyle = 'rgba(0, 255, 102, 0.15)'; ctx.lineWidth = 1;
+                const gridSize = 40;
+                for (let x = 0; x < w; x += gridSize) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+                for (let y = 0; y < h; y += gridSize) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke(); }
+                const radius = Math.min(w, h) * 0.45;
+                const sweepAngle = (time * 2) % (Math.PI * 2);
+                ctx.strokeStyle = 'rgba(0, 255, 102, 0.5)'; ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.arc(cx, cy, radius, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.arc(cx, cy, radius * 0.5, 0, Math.PI * 2); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(sweepAngle) * radius, cy + Math.sin(sweepAngle) * radius); ctx.stroke();
+                ctx.fillStyle = 'rgba(0, 255, 102, 0.5)'; ctx.font = '12px monospace'; ctx.textAlign = 'center';
+                ctx.fillText("TACTICAL GRID ACTIVE - STANDBY MODE", cx, h - 20);
+            } else if (standbyMode === 'DSM') {
+                ctx.strokeStyle = 'rgba(0, 204, 255, 0.3)'; ctx.lineWidth = 1;
+                const cols = 20, rows = 20;
+                const spacingX = w / cols, spacingY = h / rows;
+                for (let i = 0; i <= cols; i++) {
+                    ctx.beginPath();
+                    for (let j = 0; j <= rows; j++) {
+                        let elev = Math.sin(i * 0.5 + time) * Math.cos(j * 0.5) * 30;
+                        let px = i * spacingX;
+                        let py = j * spacingY + elev;
+                        if (j === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.stroke();
+                }
+                ctx.fillStyle = 'rgba(0, 204, 255, 0.5)'; ctx.font = '12px monospace'; ctx.textAlign = 'center';
+                ctx.fillText("DSM/DTM SURFACE SCAN ACTIVE", cx, h - 20);
+            }
+        }
+
+        function checkTargetFromRadar() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const targetSSID = urlParams.get('target');
+            const targetBrg = urlParams.get('brg');
+            const targetDist = urlParams.get('dist');
+
+            if (targetSSID) {
+                logMsg(`DATA LINK RECEIVED: TARGET ${targetSSID}`, "var(--cyan)");
+                
+                // Update Data Panel Kanan
+                document.getElementById('tgtId').textContent = targetSSID;
+                document.getElementById('tgtClass').textContent = `WIFI OBJECT`;
+                document.getElementById('tgtRng').textContent = `${targetDist} m`;
+                
+                targetData = { id: targetSSID, class: 'WIFI OBJECT', bearing: parseInt(targetBrg), range: parseFloat(targetDist) };
+                
+                // Set Status Target Locked secara langsung
+                isTargetLocked = true;
+                lockMode = 'AUTO';
+                document.getElementById('btnAuto').classList.add('active', 'locked');
+                document.getElementById('btnAuto').textContent = 'BREAK LOCK';
+                document.getElementById('btnManual').classList.remove('active');
+                
+                hudLockStatus.innerHTML = `TGT: LOCKED<br>${targetData.id}`;
+                logMsg(`TARGET LOCKED FROM RADAR: ${targetData.id}`, "var(--red)");
+                updateFireButton();
+            }
+        }
+
+        logMsg("WCS BOOT. STANDBY MODE ACTIVE.");
         drawHUD();
-        logMsg("HUD INITIALIZED. SYS NOMINAL.");
+        checkTargetFromRadar();
     </script>
 </body>
 </html>
