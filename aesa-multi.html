@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>FIDI-SCIE AESA Command Center</title>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
@@ -25,19 +25,14 @@
             background-color: var(--bg);
             color: var(--txt-main);
             font-family: 'Share Tech Mono', monospace;
-            
-            /* PERBAIKAN UTAMA: Mengizinkan Scroll jika layar terlalu pendek */
             min-height: 100vh;
             display: grid;
             grid-template-columns: 280px 1fr 320px;
-            
-            /* PERBAIKAN: Memberi tinggi minimal pada radar (minmax) */
             grid-template-rows: 45px minmax(350px, 1fr) 200px 25px; 
             gap: 6px;
             padding: 6px;
-            overflow-x: hidden; /* Cegah scroll ke samping */
-            overflow-y: auto;   /* Izinkan scroll ke bawah di laptop */
-            
+            overflow-x: hidden;
+            overflow-y: auto; 
             background-image: 
                 linear-gradient(rgba(0, 255, 102, 0.02) 1px, transparent 1px),
                 linear-gradient(90deg, rgba(0, 255, 102, 0.02) 1px, transparent 1px);
@@ -52,6 +47,7 @@
             display: flex;
             flex-direction: column;
             position: relative;
+            overflow: hidden;
         }
         .panel::before, .panel::after {
             content: ''; position: absolute; width: 6px; height: 6px; pointer-events: none;
@@ -63,6 +59,7 @@
             font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
             color: var(--cyan); border-bottom: 1px solid var(--border);
             padding-bottom: 4px; margin-bottom: 6px;
+            display: flex; justify-content: space-between;
         }
         .sub-h2 { font-size: 10px; color: var(--amber); margin-top: 6px; margin-bottom: 4px; }
 
@@ -71,7 +68,7 @@
             grid-column: span 3;
             display: flex; justify-content: space-between; align-items: center;
             background: var(--panel-bg); border: 1px solid var(--border); padding: 0 15px;
-            position: sticky; top: 0; z-index: 100; /* Header tetap di atas saat scroll */
+            position: sticky; top: 0; z-index: 100;
         }
         .header-left { display: flex; align-items: center; gap: 15px; }
         .logo { font-size: 16px; font-weight: bold; color: var(--green); letter-spacing: 2px; }
@@ -113,10 +110,10 @@
         th { color: var(--txt-dim); border-bottom: 1px solid var(--border); padding: 4px; font-weight: normal; position: sticky; top: 0; background: var(--panel-bg); }
         td { padding: 4px; border-bottom: 1px dotted #1a2a3a; }
         
-        .geo-panel { height: 180px; background: var(--panel-bg); border: 1px solid var(--border); padding: 8px; position: relative; display: flex; flex-direction: column; }
-        .geo-map { flex: 1; position: relative; background: #04080d; border: 1px solid #1a2a3a; overflow: hidden; margin-top: 5px; }
-        .grid-3d { position: absolute; bottom: -50%; left: -50%; width: 200%; height: 200%; background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px); background-size: 20px 20px; transform: perspective(300px) rotateX(60deg); }
-        .target-dot { position: absolute; width: 6px; height: 6px; background: var(--red); border-radius: 50%; box-shadow: 0 0 5px var(--red); }
+        /* 3D GEO PANEL */
+        .geo-panel { height: 220px; background: var(--panel-bg); border: 1px solid var(--border); padding: 8px; display: flex; flex-direction: column; }
+        .geo-canvas-container { flex: 1; position: relative; background: #04080d; border: 1px solid #1a2a3a; overflow: hidden; margin-top: 5px; display: flex; justify-content: center; align-items: center;}
+        canvas#geoCanvas { width: 100%; height: 100%; object-fit: contain; }
 
         /* --- BOTTOM PANEL (Sensors & Analytics) --- */
         .bottom-panel { grid-column: span 3; grid-row: 3; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; background: transparent; border: none; padding: 0; }
@@ -154,7 +151,7 @@
             .left-panel, .center-panel, .right-panel, .bottom-panel { width: 100%; }
             .center-panel { height: 400px; min-height: 400px; }
             .bottom-panel { display: flex; flex-direction: column; }
-            .geo-panel { height: 250px; }
+            .geo-panel { height: 300px; }
             footer { flex-direction: column; gap: 5px; padding: 10px; }
         }
     </style>
@@ -207,7 +204,6 @@
     <!-- CENTER PANEL (RADAR PPI) -->
     <div class="panel center-panel">
         <div class="radar-container">
-            <!-- Canvas akan diskalakan secara otomatis oleh CSS -->
             <canvas id="radarCanvas" width="800" height="800"></canvas>
         </div>
     </div>
@@ -237,9 +233,9 @@
         
         <div class="geo-panel">
             <h2>3D GEOSPATIAL SURVEILLANCE</h2>
-            <div class="geo-map">
-                <div class="grid-3d"></div>
-                <div id="geoMarkers"></div>
+            <div class="geo-canvas-container">
+                <!-- Kanvas 3D yang baru -->
+                <canvas id="geoCanvas" width="478" height="300"></canvas>
             </div>
         </div>
     </div>
@@ -298,23 +294,8 @@
             document.getElementById('localClock').textContent = now.toLocaleTimeString('en-GB');
         }, 1000);
 
-        // --- 2. RADAR PPI CANVAS (RESPONSIVE) ---
-        const canvas = document.getElementById('radarCanvas');
-        const ctx = canvas.getContext('2d');
-        
-        // Fungsi untuk menyesuaikan resolusi canvas dengan ukuran layar
-        function resizeCanvas() {
-            const container = canvas.parentElement;
-            const size = Math.min(container.clientWidth, container.clientHeight);
-            canvas.width = size;
-            canvas.height = size;
-        }
-        window.addEventListener('resize', resizeCanvas);
-        resizeCanvas(); // Panggil saat pertama kali dimuat
-
-        let sweepAngle = 0;
+        // --- 2. DATA SIMULASI ---
         let contacts = [];
-
         function generateContacts() {
             contacts = [];
             const types = ['AIR', 'SEA', 'GND'];
@@ -323,7 +304,8 @@
                     id: `TRK-${Math.floor(Math.random()*9000)+1000}`,
                     type: types[Math.floor(Math.random()*types.length)],
                     angle: Math.random() * Math.PI * 2,
-                    distance: Math.random() * 0.9, // Simpan sbg persentase (0-1)
+                    distance: Math.random() * 0.9, // Persentase jarak (0-1)
+                    alt: Math.floor(Math.random() * 10000),
                     history: [],
                     conf: (Math.random() * 20 + 80).toFixed(1) + '%'
                 });
@@ -331,40 +313,44 @@
         }
         generateContacts();
 
+        // --- 3. CANVAS RADAR PPI ---
+        const canvas = document.getElementById('radarCanvas');
+        const ctx = canvas.getContext('2d');
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const size = Math.min(container.clientWidth, container.clientHeight);
+            canvas.width = size;
+            canvas.height = size;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        let sweepAngle = 0;
+
         function drawRadar() {
-            const w = canvas.width;
-            const h = canvas.height;
-            const centerX = w / 2;
-            const centerY = h / 2;
+            const w = canvas.width, h = canvas.height;
+            const centerX = w / 2, centerY = h / 2;
             const maxRadius = (w / 2) * 0.9;
 
             ctx.fillStyle = '#04080d';
             ctx.fillRect(0, 0, w, h);
 
-            // Grid Rings
-            ctx.strokeStyle = '#0a2a1a';
-            ctx.lineWidth = 1;
+            // Grid
+            ctx.strokeStyle = '#0a2a1a'; ctx.lineWidth = 1;
             for (let i = 1; i <= 4; i++) {
-                ctx.beginPath();
-                ctx.arc(centerX, centerY, (maxRadius / 4) * i, 0, Math.PI * 2);
-                ctx.stroke();
+                ctx.beginPath(); ctx.arc(centerX, centerY, (maxRadius / 4) * i, 0, Math.PI * 2); ctx.stroke();
             }
-
             // Crosshairs
             ctx.beginPath();
             ctx.moveTo(centerX, centerY - maxRadius); ctx.lineTo(centerX, centerY + maxRadius);
             ctx.moveTo(centerX - maxRadius, centerY); ctx.lineTo(centerX + maxRadius, centerY);
             ctx.stroke();
 
-            // Azimuth degrees
-            ctx.fillStyle = '#00ff66';
-            ctx.font = '10px "Share Tech Mono"';
-            ctx.textAlign = 'center';
+            // Degrees
+            ctx.fillStyle = '#00ff66'; ctx.font = '10px monospace'; ctx.textAlign = 'center';
             for (let deg = 0; deg < 360; deg += 30) {
                 let rad = (deg - 90) * (Math.PI / 180);
-                let tx = centerX + Math.cos(rad) * (maxRadius + 15);
-                let ty = centerY + Math.sin(rad) * (maxRadius + 15);
-                ctx.fillText(deg.toString().padStart(3, '0'), tx, ty);
+                ctx.fillText(deg.toString().padStart(3, '0'), centerX + Math.cos(rad) * (maxRadius + 15), centerY + Math.sin(rad) * (maxRadius + 15));
             }
 
             // Sweep
@@ -372,17 +358,11 @@
             let grad = ctx.createConicGradient(sweepRad, centerX, centerY);
             grad.addColorStop(0, 'rgba(0, 255, 102, 0.4)');
             grad.addColorStop(0.1, 'rgba(0, 255, 102, 0.0)');
-            grad.addColorStop(1, 'rgba(0, 255, 102, 0.0)');
-            
             ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.moveTo(centerX, centerY);
-            ctx.arc(centerX, centerY, maxRadius, sweepRad - 0.5, sweepRad);
-            ctx.fill();
+            ctx.beginPath(); ctx.moveTo(centerX, centerY); ctx.arc(centerX, centerY, maxRadius, sweepRad - 0.5, sweepRad); ctx.fill();
 
             // Contacts
             contacts.forEach(c => {
-                // Konversi persentase jarak ke pixel
                 let pixelDist = c.distance * maxRadius;
                 let cx = centerX + Math.cos(c.angle) * pixelDist;
                 let cy = centerY + Math.sin(c.angle) * pixelDist;
@@ -394,20 +374,12 @@
                 }
 
                 ctx.fillStyle = 'rgba(0, 255, 102, 0.2)';
-                c.history.forEach((h) => {
-                    ctx.beginPath();
-                    ctx.arc(h.x, h.y, 2, 0, Math.PI * 2);
-                    ctx.fill();
-                });
+                c.history.forEach(h => { ctx.beginPath(); ctx.arc(h.x, h.y, 2, 0, Math.PI * 2); ctx.fill(); });
 
                 ctx.fillStyle = c.type === 'AIR' ? '#00ff66' : (c.type === 'SEA' ? '#00ccff' : '#ffaa00');
-                ctx.beginPath();
-                ctx.arc(cx, cy, 4, 0, Math.PI * 2);
-                ctx.fill();
+                ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.fill();
 
-                ctx.fillStyle = '#c0d8f0';
-                ctx.textAlign = 'left';
-                ctx.font = '9px "Share Tech Mono"';
+                ctx.fillStyle = '#c0d8f0'; ctx.textAlign = 'left'; ctx.font = '9px monospace';
                 ctx.fillText(c.id, cx + 8, cy + 3);
             });
 
@@ -416,7 +388,83 @@
         }
         drawRadar();
 
-        // --- 3. POPULATE TRACK TABLE ---
+        // --- 4. CANVAS 3D GEOSPATIAL (BARU & REALISTIS) ---
+        const G = document.getElementById('geoCanvas').getContext('2d');
+        let yaw = 0.6; // Sudut rotasi peta 3D
+
+        // Fungsi proyeksi 3D ke 2D (Isometrik)
+        function proj(x, y, z) {
+            const c = Math.cos(yaw), s = Math.sin(yaw);
+            const X = x * c - y * s;
+            const Y = x * s + y * c;
+            // Skala & Offset untuk menaruh di tengah kanvas
+            return [239 + X * 1.05, 185 + Y * 0.48 - z];
+        }
+
+        // Fungsi untuk membuat simulasi ketinggian daratan (pegunungan)
+        const terr = (x, y) => Math.max(0, 22 * Math.sin(x / 47) * Math.cos(y / 39) + 10 * Math.sin((x + y) / 23));
+
+        function drawGeo() {
+            const w = G.canvas.width, h = G.canvas.height;
+            G.clearRect(0, 0, w, h);
+            
+            // Gambar Wireframe Daratan
+            G.lineWidth = 1;
+            G.strokeStyle = 'rgba(86,207,225,.25)';
+            for (let dir = 0; dir < 2; dir++) {
+                for (let i = -160; i <= 160; i += 20) {
+                    G.beginPath();
+                    for (let j = -160; j <= 160; j += 10) {
+                        const x = dir ? i : j, y = dir ? j : i;
+                        const p = proj(x, y, terr(x, y));
+                        j === -160 ? G.moveTo(...p) : G.lineTo(...p);
+                    }
+                    G.stroke();
+                }
+            }
+
+            // Gambar Pesawat/Drone di Atas Peta 3D
+            G.font = '12px monospace';
+            contacts.forEach(c => {
+                // Konversi polar ke kartesian (-160 s/d 160)
+                let x = Math.cos(c.angle) * (c.distance * 160);
+                let y = Math.sin(c.angle) * (c.distance * 160);
+                
+                const z = terr(x, y);
+                // Tentukan titik dasar (tanah) dan titik atas (pesawat berdasarkan ketinggian)
+                const top = proj(x, y, z + (c.alt / 100)); 
+                const base = proj(x, y, z);
+
+                // Garis vertikal dari tanah ke pesawat
+                G.strokeStyle = 'rgba(141,156,173,0.6)';
+                G.beginPath(); G.moveTo(...base); G.lineTo(...top); G.stroke();
+
+                // Titik Pesawat
+                G.fillStyle = c.type === 'AIR' ? '#ff4d4d' : (c.type === 'SEA' ? '#56cfe1' : '#ffb627');
+                G.beginPath(); G.arc(top[0], top[1], 3, 0, Math.PI * 2); G.fill();
+
+                // Label
+                G.fillStyle = '#8d9cad';
+                G.fillText(c.id, top[0] + 6, top[1] - 4);
+            });
+        }
+
+        // --- 5. ANIMASI LOOP (Menggabungkan Radar & 3D) ---
+        let lastTime = performance.now();
+        function animate(time) {
+            const dt = (time - lastTime) / 1000 || 0;
+            lastTime = time;
+            
+            // Putar peta 3D secara perlahan
+            yaw += dt * 0.1;
+            
+            drawGeo(); 
+            requestAnimationFrame(animate);
+        }
+        requestAnimationFrame(animate);
+
+
+        // --- 6. POPULATE TRACK TABLE ---
         function updateTable() {
             const tbody = document.getElementById('trackTable');
             tbody.innerHTML = '';
@@ -440,54 +488,6 @@
         }
         setInterval(updateTable, 2000);
         updateTable();
-
-        // --- 4. EVENT LOG ---
-        function addLog(msg, type) {
-            const logBox = document.getElementById('eventLog');
-            const time = new Date().toLocaleTimeString('en-GB');
-            const entry = document.createElement('div');
-            entry.className = 'log-entry';
-            
-            let cls = 'log-info';
-            if (type === 'warn') cls = 'log-warn';
-            if (type === 'crit') cls = 'log-crit';
-            
-            entry.innerHTML = `<span class="log-time">[${time}]</span> <span class="${cls}">${msg}</span>`;
-            logBox.appendChild(entry);
-            logBox.scrollTop = logBox.scrollHeight;
-            if (logBox.children.length > 30) logBox.removeChild(logBox.firstChild);
-        }
-
-        setInterval(() => {
-            const rand = Math.random();
-            if (rand < 0.2) addLog('AESA TRM MODULE 4B TEMP HIGH', 'warn');
-            else if (rand < 0.4) addLog('NEW CONTACT DETECTED', 'info');
-            else if (rand < 0.5) addLog('GNSS POSITION UPDATE', 'info');
-            else if (rand < 0.6) addLog('DATA LINK LATENCY > 50MS', 'warn');
-        }, 5000);
-
-        // --- 5. PSEUDO-3D MAP ---
-        function updateGeoMap() {
-            const container = document.getElementById('geoMarkers');
-            container.innerHTML = '';
-            
-            contacts.slice(0, 5).forEach(c => {
-                const dot = document.createElement('div');
-                dot.className = 'target-dot';
-                let x = 50 + (Math.cos(c.angle) * c.distance) * 40;
-                let y = 50 + (Math.sin(c.angle) * c.distance) * 40;
-                dot.style.left = `${x}%`;
-                dot.style.top = `${y}%`;
-                
-                if(c.type === 'AIR') dot.style.backgroundColor = 'var(--red)';
-                if(c.type === 'SEA') dot.style.backgroundColor = 'var(--cyan)';
-                if(c.type === 'GND') dot.style.backgroundColor = 'var(--amber)';
-                container.appendChild(dot);
-            });
-        }
-        setInterval(updateGeoMap, 2000);
-        updateGeoMap();
-
     </script>
 </body>
 </html>
