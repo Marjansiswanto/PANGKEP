@@ -19,8 +19,8 @@ body{font:13px/1.35 Bahnschrift,"DIN Alternate","Roboto Condensed","Arial Narrow
     display: grid; 
     gap: 6px; 
     padding: 6px;
-    /* Menggunakan fraksi (fr) agar otomatis menyesuaikan layar laptop */
-    grid-template-columns: minmax(300px, 22%) 1fr minmax(320px, 26%); 
+    /* Perbaikan: Kolom tengah 50%, Kiri 25%, Kanan 25% */
+    grid-template-columns: 25% 50% 25%; 
     grid-template-rows: 54px 1fr 260px 30px;
 }
 header,footer,section{background:var(--panel);border:1px solid var(--line);min-height:0;min-width:0}
@@ -28,7 +28,7 @@ header,footer{grid-column:1/-1;display:flex;align-items:center;gap:22px;padding:
 h1{font-size: 18px; font-weight:600; white-space: nowrap;}
 h2{font-size: 13px; font-weight:600;color:var(--cyan);padding:6px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between}
 h2 small{color:var(--dim);font-size:11px;font-weight:400}
-.col{display:flex;flex-direction:column;gap:6px;min-height:0; overflow: auto;}
+.col{display:flex;flex-direction:column;gap:6px;min-height:0; overflow: hidden;}
 table{width:100%;border-collapse:collapse}
 td,th{padding:2.5px 10px;text-align:left;border-bottom:1px solid #1f2a37;white-space:nowrap}
 th{color:var(--dim);font-weight:400}
@@ -39,17 +39,26 @@ button:focus-visible,tr:focus-visible{outline:2px solid var(--cyan)}
 .sim{border:1px solid var(--amber);color:var(--amber);padding:3px 10px; font-size: 11px;}
 .right{margin-left:auto; display: flex; gap: 5px;}
 canvas{display:block;}
+
 #radarBox{display:flex;flex-direction:column;}
 #ppiWrap{flex:1;display:flex;justify-content:center;align-items:center;min-height:0; padding: 10px;}
-#ppi{width:auto;height:100%;max-width:100%;aspect-ratio:1;}
+#ppi{width: 100%; height: 100%; object-fit: contain;} /* Kunci agar radar tidak gepeng */
 
-#bottom{grid-column:1/-1;display:grid;grid-template-columns:minmax(200px, 20%) minmax(300px, 25%) 1fr minmax(200px, 22%);gap:6px;min-height:0}
+#bottom{grid-column:1/-1;display:grid;grid-template-columns:25% 25% 25% 25%;gap:6px;min-height:0}
 tbody.sel tr{cursor:pointer}
 tr.on{background:#1d3340}
 .bar{display:inline-block;width:60px;height:7px;background:#263241;margin-right:8px}
 .bar i{display:block;height:100%;background:var(--green)}
 
-#tiles, #geo, #trend { width: 100%; height: auto; object-fit: contain; }
+/* Kunci tinggi & aspek rasio untuk kanvas lain agar tidak terpotong */
+.geo-section { flex: 0 0 250px; display: flex; flex-direction: column; }
+.geo-section canvas { flex: 1; width: 100%; height: 100%; object-fit: contain; }
+
+.tiles-section { flex: 0 0 120px; display: flex; flex-direction: column; }
+.tiles-section canvas { flex: 1; width: 100%; height: 100%; object-fit: contain; }
+
+.trend-section { flex: 1; display: flex; flex-direction: column; }
+.trend-section canvas { flex: 1; width: 100%; height: 100%; object-fit: contain; }
 
 /* =========================================
    --- RESPONSIVE MOBILE LAYOUT (ANDROID/HP) ---
@@ -76,15 +85,20 @@ tr.on{background:#1d3340}
     .right { margin-left: 0; width: 100%; display: flex; flex-wrap: wrap; justify-content: center;}
     button { flex: 1; padding: 8px 10px; }
     
-    .col { width: 100%; gap: 10px; height: auto; max-height: 400px; }
+    .col { width: 100%; gap: 10px; height: auto; overflow: visible; }
     section { width: 100%; height: auto; display: flex; flex-direction: column; overflow: hidden; }
     
     #radarBox { height: 400px; min-height: 400px; }
     #ppiWrap { padding: 10px; }
-    #ppi { width: 100% !important; max-width: 350px; height: auto !important; }
+    #ppi { width: 100% !important; height: 100% !important; max-height: 350px; }
     
     #bottom { display: flex; flex-direction: column; gap: 10px; height: auto;}
     .b-panel { width: 100%; }
+    
+    /* Kunci tinggi untuk mobile agar proporsional */
+    .geo-section { height: 250px; flex: 0 0 250px; }
+    .tiles-section { height: 130px; flex: 0 0 130px; }
+    .trend-section { height: 250px; flex: 0 0 250px; }
     
     footer { flex-wrap: wrap; gap: 8px; padding: 10px; font-size: 12px; height: auto; flex-direction: column; align-items: flex-start;}
 }
@@ -106,8 +120,8 @@ tr.on{background:#1d3340}
 </header>
 
 <div class="col">
- <section><h2>Radar subsystems <small>BITE status</small></h2><table id="subs"></table></section>
- <section><h2>Array tile health <small>16 × 8</small></h2><canvas id="tiles" width="398" height="130"></canvas></section>
+ <section style="flex:1; overflow-y: auto;"><h2>Radar subsystems <small>BITE status</small></h2><table id="subs"></table></section>
+ <section class="tiles-section"><h2>Array tile health <small>16 × 8</small></h2><canvas id="tiles" width="398" height="130"></canvas></section>
  <section><h2>Contact summary</h2><table id="summary"></table></section>
  <section style="flex:1;overflow:auto"><h2>Alarms <small>click to ack</small></h2><table><tbody id="alarms" class="sel"></tbody></table></section>
 </div>
@@ -118,7 +132,7 @@ tr.on{background:#1d3340}
 </section>
 
 <div class="col">
- <section><h2>3D geospatial situation <small>alt exag</small></h2><canvas id="geo" width="478" height="300"></canvas></section>
+ <section class="geo-section"><h2>3D geospatial situation <small>alt exag</small></h2><canvas id="geo" width="478" height="300"></canvas></section>
  <section><h2>Selected contact</h2><table id="detail"></table></section>
  <section style="flex:1;overflow:hidden"><h2>Track table <small>select a row</small></h2><table><thead><tr><th>Track</th><th>Type</th><th>Brg °</th><th>Rng km</th><th>Alt m</th><th>Spd m/s</th></tr></thead><tbody id="tracks" class="sel"></tbody></table></section>
 </div>
@@ -126,7 +140,7 @@ tr.on{background:#1d3340}
 <div id="bottom">
  <section class="b-panel"><h2>Sensor fusion</h2><table id="fusion"></table></section>
  <section class="b-panel"><h2>UAV/UGV monitoring</h2><table><thead><tr><th>Unit</th><th>Task</th><th>Battery</th><th>Link</th></tr></thead><tbody id="units"></tbody></table></section>
- <section class="b-panel"><h2>Performance trends <small>last 60 samples</small></h2><canvas id="trend" width="478" height="236"></canvas></section>
+ <section class="b-panel trend-section"><h2>Performance trends <small>last 60 samples</small></h2><canvas id="trend" width="478" height="236"></canvas></section>
  <section class="b-panel"><h2>System analytics</h2><table id="analytics"></table></section>
 </div>
 
