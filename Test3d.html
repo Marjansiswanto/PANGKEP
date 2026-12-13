@@ -1,0 +1,334 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>IS-HS HoloFrame FIDI-SCIE</title>
+<style>html,body{margin:0;height:100%;background:#01060d;color:#e3f6fb;font:13px system-ui,sans-serif}body{display:flex;flex-direction:column}
+nav{display:flex;flex-wrap:wrap;gap:4px;padding:6px;align-items:center}button{font:inherit;color:#e3f6fb;background:#0b2433;border:1px solid #14617a;border-radius:3px;padding:4px 9px}
+button[aria-pressed=true]{background:#27d3f5;color:#01060d}label{display:flex;gap:4px;align-items:center}input{width:80px}main{flex:1;min-height:0;position:relative}canvas{width:100%;height:100%;display:block}</style></head><body>
+<nav><b>IS-HS HoloFrame</b><b style="color:#ffc53d">SIMULASI</b></nav><main><canvas></canvas></main><script>
+// Renderer holografik tanpa pustaka. Koordinat: x timur, y selatan, z atas.
+const rnd = (i, j = 0) => { const v = Math.sin(i * 127.1 + j * 311.7) * 43758.5453; return v - Math.floor(v); };
+const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, k = y - j, u = f * f * (3 - 2 * f), v = k * k * (3 - 2 * k), a = rnd(i, j), b = rnd(i + 1, j), c = rnd(i, j + 1), d = rnd(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+const TAU = Math.PI * 2;
+
+function createHolo(canvas) {
+  const view = { scene: 'outdoor', yaw: -0.55, pitch: 0.55, zoom: 1, px: 0, py: 0, drag: 'putar', follow: false, selected: null, onSelect: null, n: 2.2, wall: 8,
+    layers: { Grid: true, Radar: true, Medan: true, Bangunan: true, Objek: true, RF: true, Atmosfer: true, Label: true },
+    domains: { Udara: true, Darat: true, Laut: true, Antariksa: true } };
+  const DOMAIN = { Pesawat: ['Udara', '#ff7a6a', 3], UAV: ['Udara', '#b6ff5a', 3], Kendaraan: ['Darat', '#ffc23d', 4], Orang: ['Darat', '#ffd45a', 4], Maritim: ['Laut', '#4ab8ff', 4], Satelit: ['Antariksa', '#d79bff', 6] };
+  const PITCH = [0.05, 1.5708], trails = new Map(), hits = [];
+  const clip = (v, a, b) => Math.max(a, Math.min(b, v));
+  const turn = (dyaw, dpitch) => { view.yaw += dyaw; view.pitch = clip(view.pitch + dpitch, ...PITCH); };
+  const zoomBy = f => { view.zoom = clip(view.zoom * f, 0.4, 8); };
+  // Geser dalam piksel layar, dikonversi ke koordinat dunia sesuai arah pandang.
+  const pan = (dx, dy) => {
+    const a = dx / k, b = dy / (k * Math.max(0.35, Math.sin(view.pitch)));
+    view.follow = false;
+    view.px = clip(view.px - (a * Math.cos(view.yaw) + b * Math.sin(view.yaw)), -14, 14);
+    view.py = clip(view.py - (-a * Math.sin(view.yaw) + b * Math.cos(view.yaw)), -14, 14);
+  };
+  const PRESET = { Iso: [-0.55, 0.55], Atas: [0, 1.5708], Depan: [0, 0.08], Samping: [1.5708, 0.08] };
+  const preset = name => { [view.yaw, view.pitch] = PRESET[name]; };
+  const reset = () => { preset('Iso'); Object.assign(view, { zoom: 1, px: 0, py: 0, follow: false }); };
+  let g, W, H, k, ca, sa, cp, sp;
+  const P = (x, y, z = 0) => {
+    const u = x - view.px, v = y - view.py, a = u * ca - v * sa, b = u * sa + v * ca, depth = b * cp + z * sp, f = 60 / (60 - depth);
+    return [W / 2 + a * k * f, H * 0.58 + (b * sp - z * cp) * k * f, depth, f];
+  };
+  const trace = pts => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); };
+  const stroke = (pts, color, w = 1, glow = true) => {
+    trace(pts); g.strokeStyle = color;
+    if (glow) { g.globalAlpha = 0.18; g.lineWidth = w * 5; g.stroke(); g.globalAlpha = 1; }
+    g.lineWidth = w; g.stroke();
+  };
+  const L = (a, b, color, w, glow) => stroke([P(...a), P(...b)], color, w, glow);
+  const fill = (pts, color) => { trace(pts); g.closePath(); g.fillStyle = color; g.fill(); };
+  const dot = (p, color, r) => { g.fillStyle = color; g.fillRect(p[0] - r / 2, p[1] - r / 2, r, r); };
+  const orb = (p, r, inner, outer) => { const q = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], r); q.addColorStop(0, inner); q.addColorStop(1, outer); g.fillStyle = q; g.beginPath(); g.arc(p[0], p[1], r, 0, TAU); g.fill(); };
+  const ring = (x, y, z, r, color, w = 1, from = 0, to = TAU) => stroke(Array.from({ length: 41 }, (_, i) => { const a = from + (to - from) * i / 40; return P(x + r * Math.cos(a), y + r * Math.sin(a), z); }), color, w, false);
+
+  // Balok padat tembus pandang dengan tepi menyala; hdg memutar pada sumbu tegak.
+  function box(x, y, z, dx, dy, dz, hue, hdg = 0, windows = false) {
+    const c = Math.cos(hdg), s = Math.sin(hdg);
+    const at = (u, v, h) => P(x + u * c - v * s, y + u * s + v * c, z + h);
+    const q = [[-dx / 2, -dy / 2], [dx / 2, -dy / 2], [dx / 2, dy / 2], [-dx / 2, dy / 2]];
+    const faces = q.map((a, i) => { const b = q[(i + 1) % 4]; return { a, b, p: [at(...a, 0), at(...b, 0), at(...b, dz), at(...a, dz)], light: 14 + i * 7 }; });
+    faces.sort((m, n) => m.p[0][2] + m.p[1][2] - n.p[0][2] - n.p[1][2]);
+    g.globalCompositeOperation = 'source-over';
+    faces.forEach(f => fill(f.p, `hsla(${hue},90%,${f.light}%,.72)`));
+    const top = q.map(a => at(...a, dz)); fill(top, `hsla(${hue},95%,45%,.75)`);
+    g.globalCompositeOperation = 'lighter';
+    faces.slice(2).forEach(f => {
+      stroke([...f.p, f.p[0]], `hsla(${hue},100%,68%,.85)`, 0.8, false);
+      if (windows) for (let h = 0.35; h < dz - 0.2; h += 0.35) for (let t = 0.2; t < 1; t += 0.3)
+        if (rnd(x * 9 + t * 31, h * 17 + f.a[0]) > 0.35) dot(at(f.a[0] + (f.b[0] - f.a[0]) * t, f.a[1] + (f.b[1] - f.a[1]) * t, h), `hsla(${hue + 10},100%,78%,.9)`, 1.8 * f.p[0][3]);
+    });
+    stroke([...top, top[0]], `hsl(${hue},100%,75%)`, 1.2);
+  }
+
+  const model = {
+    Pesawat(x, y, z, h) {
+      const c = Math.cos(h), s = Math.sin(h), at = (u, v, w = 0) => P(x + u * c - v * s, y + u * s + v * c, z + w);
+      [[[2, 0], [-1.6, .3], [-1.6, -.3]], [[.5, 0], [-.7, 2], [-1, 2], [-.4, 0], [-1, -2], [-.7, -2]], [[-1.1, 0], [-1.8, .8], [-1.6, 0], [-1.8, -.8]]]
+        .forEach(poly => { const p = poly.map(q => at(...q)); fill(p, 'rgba(255,70,60,.55)'); stroke([...p, p[0]], '#ff8a75', 1.2); });
+      const tail = [at(-1, 0), at(-1.8, 0, .8), at(-1.7, 0)]; fill(tail, 'rgba(255,70,60,.7)');
+    },
+    UAV(x, y, z, h, t) {
+      [[1, 1], [-1, -1], [1, -1], [-1, 1]].forEach(([a, b]) => { L([x, y, z], [x + a * .8, y + b * .8, z], '#aaff55', 2); ring(x + a * .8, y + b * .8, z + .12, .45, '#d6ff8a', 1); L([x + a * .8 + Math.cos(t * 25) * .4, y + b * .8 + Math.sin(t * 25) * .4, z + .15], [x + a * .8 - Math.cos(t * 25) * .4, y + b * .8 - Math.sin(t * 25) * .4, z + .15], '#fff', .7, false); });
+      box(x, y, z - .2, .6, .6, .35, 95, h);
+    },
+    Kendaraan(x, y, z, h) {
+      box(x, y, z + .25, 1.8, .9, .45, 42, h); box(x - Math.cos(h) * .2, y - Math.sin(h) * .2, z + .7, .9, .85, .4, 48, h);
+      [[.6, .5], [-.6, .5], [.6, -.5], [-.6, -.5]].forEach(([u, v]) => orb(P(x + u * Math.cos(h) - v * Math.sin(h), y + u * Math.sin(h) + v * Math.cos(h), z + .25), k * .22, '#fff2b0', 'rgba(255,170,0,0)'));
+    },
+    Maritim(x, y, z, h) {
+      const c = Math.cos(h), s = Math.sin(h), shape = [[2, 0], [1, .6], [-1.6, .6], [-1.6, -.6], [1, -.6]], at = w => shape.map(([u, v]) => P(x + u * c - v * s, y + u * s + v * c, z + w));
+      const a = at(0), b = at(.5); a.forEach((p, i) => { const n = (i + 1) % 5; fill([p, a[n], b[n], b[i]], 'rgba(20,120,255,.6)'); }); fill(b, 'rgba(80,200,255,.55)'); stroke([...b, b[0]], '#9fe6ff', 1.3);
+      box(x - c * .5, y - s * .5, z + .5, .9, .7, .6, 200, h);
+      for (let i = 1; i < 4; i++) ring(x - c * (1.6 + i * .7), y - s * (1.6 + i * .7), z, i * .35, 'rgba(160,230,255,.4)');
+    },
+    Satelit(x, y, z) { box(x, y, z, .7, .7, .7, 190); [-1, 1].forEach(d => box(x + d * 1.5, y, z + .3, 1.8, .7, .08, 215)); L([x, y, z + .7], [x, y, z + 1.4], '#bff', 1); },
+    Orang(x, y, z, h, t) {
+      const step = Math.sin(t * 5 + x) * .28, c = '#ffd45a';
+      [-1, 1].forEach(d => { L([x + d * .12, y, z + .9], [x + d * .2, y + d * step, z], c, 3); L([x + d * .25, y, z + 1.45], [x + d * .45, y - d * step, z + .9], c, 2.5); });
+      L([x, y, z + .85], [x, y, z + 1.55], c, 7); orb(P(x, y, z + 1.85), k * .26 * view.zoom, '#fff0b0', 'rgba(255,190,40,.15)');
+      for (let i = 0; i < 90; i++) { const a = rnd(i, 1) * TAU, hh = rnd(i, 2) * 1.7; dot(P(x + Math.cos(a) * .28, y + Math.sin(a) * .28, z + hh), 'rgba(255,215,90,.55)', 1.6); }
+      ring(x, y, z, .55 + (t % 1) * .4, 'rgba(255,210,80,.6)');
+    },
+  };
+
+  const labels = [];
+  const tag = (x, y, z, lines, color) => labels.push({ p: P(x, y, z), lines, color });
+  function drawLabels() {
+    g.globalCompositeOperation = 'source-over'; g.font = '12px sans-serif';
+    labels.forEach(({ p, lines, color }) => {
+      if (!view.layers.Label) return;
+      const w = Math.max(...lines.map(s => g.measureText(s).width)) + 12, h = lines.length * 14 + 6;
+      if (p[0] < -20 || p[0] > W + 20 || p[1] < -20 || p[1] > H + 20) return;
+      const x = Math.max(2, Math.min(W - w - 2, p[0] + 24)), y = Math.max(2, Math.min(H - h - 2, p[1] - 30 - h));
+      stroke([[p[0], p[1]], [x, y + h]], color, 1, false); g.fillStyle = 'rgba(1,12,22,.82)'; g.fillRect(x, y, w, h);
+      g.strokeStyle = color; g.strokeRect(x, y, w, h); g.fillStyle = color; lines.forEach((s, i) => g.fillText(s, x + 6, y + 15 + i * 14));
+    });
+    labels.length = 0;
+  }
+
+  const height = (x, y) => Math.max(0, 7 - Math.hypot(x + 9, y + 8)) * 1.05 + noise(x / 2.5 + 7, y / 2.5 + 7) * .9 * Math.min(1, Math.hypot(x, y) / 9);
+  const river = x => 7.5 + Math.sin(x / 4) * 2;
+
+  function frame(size, t) {
+    for (let r = size * .4; r <= size * 1.3; r += size * .3) ring(0, 0, -.7, r, 'rgba(0,190,255,.22)');
+    const c = [[-size, -size], [size, -size], [size, size], [-size, size]];
+    c.forEach((a, i) => { const b = c[(i + 1) % 4]; L([...a, 0], [...b, 0], '#19cfff', 1.5); L([...a, -.7], [...b, -.7], '#0877b0', 1); L([...a, -.7], [...a, 0], '#19cfff', 1); L([...a, 0], [...a, 2], '#8ff0ff', 2); });
+    const s = ((t * .25) % 1) * 2 * size - size; L([s, -size, .05], [s, size, .05], 'rgba(120,255,255,.7)', 1.5);
+  }
+
+  function outdoor(t) {
+    const S = 13;
+    if (view.layers.Medan) {
+      for (let x = -S; x <= S; x += .5) for (let y = -S; y <= S; y += .5) {
+        const water = Math.abs(y - river(x)) < 1.3, z = water ? 0 : height(x, y), p = P(x, y, z);
+        const color = water ? `hsl(205,100%,${45 + 20 * Math.sin(x * 2 + t * 2)}%)` : z > 4.6 ? '#e8fbff' : `hsl(${150 - z * 22},95%,${38 + z * 4}%)`;
+        dot(p, color, 2.2 * p[3]);
+      }
+      for (let i = -S; i <= S; i += 1) for (const along of [0, 1]) stroke(Array.from({ length: 53 }, (_, j) => { const v = -S + j * .5, x = along ? v : i, y = along ? i : v; return P(x, y, Math.abs(y - river(x)) < 1.3 ? 0 : height(x, y)); }), 'rgba(0,200,190,.24)', .7, false);
+      // jalan dan jembatan
+      [-.7, .7].forEach(o => stroke(Array.from({ length: 40 }, (_, j) => { const y = -5 + j * .46; return P(3.2 + o, y, Math.abs(y - river(3.2)) < 2.3 ? 1 : height(3.2, y) + .1); }), '#ffb347', 1.6));
+      for (let y = 5.8; y < 10; y += 1) L([3.2, y, 0], [3.2, y, 1], '#ffd28a', 2);
+      for (let i = 0; i < 260; i++) { const x = rnd(i, 11) * 2 * S - S, y = rnd(i, 12) * 2 * S - S; if (Math.abs(y - river(x)) < 1.8 || (Math.abs(x) < 7 && y > -7 && y < 5)) continue; const z = height(x, y); if (z > 4) continue; const top = [x, y, z + .7]; [[-.22, 0], [.22, 0], [0, .22], [0, -.22]].forEach(([a, b]) => L([x + a, y + b, z + .15], top, '#35ff7a', 1, false)); }
+    }
+    if (view.layers.Bangunan) {
+      const list = [];
+      for (let i = 0; i < 46; i++) { const x = -5.5 + (i % 8) * 1.45 + rnd(i, 3) * .4, y = -5.5 + Math.floor(i / 8) * 1.6 + rnd(i, 4) * .4; if (Math.abs(x - 3.2) < 1.3) continue; list.push({ x, y, h: 1 + rnd(i, 5) ** 2 * 4.5 + (Math.hypot(x + 1, y + 2) < 2.5 ? 2 : 0), w: .65 + rnd(i, 6) * .45 }); }
+      list.sort((a, b) => P(a.x, a.y)[2] - P(b.x, b.y)[2]).forEach(b => box(b.x, b.y, height(b.x, b.y), b.w, b.w, b.h, 192, 0, true));
+    }
+    if (view.layers.Atmosfer) {
+      const fx = 5.4, fy = 2.5;
+      for (let i = 0; i < 110; i++) { const a = (t * .5 + rnd(i, 21)) % 1; orb(P(fx + (rnd(i, 22) - .5) * (1 + a * 2), fy + (rnd(i, 23) - .5) * (1 + a), a * 3.4), k * (.5 - a * .3), `hsla(${55 - a * 55},100%,55%,${.55 * (1 - a)})`, 'rgba(255,40,0,0)'); }
+      for (let i = 0; i < 380; i++) { const a = (t * .09 + rnd(i, 31)) % 1; dot(P(6 + a * 7, -1 - a * 3 + (rnd(i, 32) - .5) * a * 5, 1 + rnd(i, 33) * a * 2), `hsla(${55 + rnd(i, 34) * 60},100%,55%,${1 - a})`, 3); }
+      const cx = 7.5, cy = -7;
+      for (let i = 0; i < 1100; i++) { const arm = (i % 4) * TAU / 4, r = rnd(i, 41) * 5, a = arm + r * .9 - t * .6 + rnd(i, 42) * .6; dot(P(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 8 + rnd(i, 43) * .6 - r * .08), `rgba(200,235,255,${.75 - r * .11})`, 3); }
+      for (let i = 0; i < 420; i++) { const h = rnd(i, 51) * 7.6, r = .2 + (h / 7.6) ** 2 * 1.6, a = rnd(i, 52) * TAU - t * 4; dot(P(cx + Math.cos(a) * r, cy + Math.sin(a) * r, h), 'rgba(150,215,255,.75)', 2); }
+      if (t % 3 < .2) stroke(Array.from({ length: 9 }, (_, i) => P(cx - 1 + (rnd(i, Math.floor(t)) - .5), cy + 1, 7.8 - i * .9)), '#fff', 2);
+      tag(fx, fy, 2.2, ['Hotspot', 'T: 318,7 °C'], '#ff6a5a'); tag(10, -2.5, 2, ['Plume CH₄', '(ilustrasi)'], '#ffe45a');
+    }
+    if (view.layers.RF) {
+      const base = [-7.5, 2], z = height(...base);
+      L([...base, z], [...base, z + 3], '#ffd45a', 2);
+      for (let i = 0; i < 4; i++) { const r = ((t * .35 + i / 4) % 1) * 6; ring(...base, z + 3, r, `rgba(255,190,60,${1 - r / 6})`, 1.4); ring(...base, z + 3 - r * .25, r * .85, `rgba(200,110,255,${.6 - r / 10})`); }
+    }
+    return S;
+  }
+
+  const rssi = (x, y) => { const d = Math.max(.5, Math.hypot(x + 4, y + 3)); const blocked = x > 1 && !(y > 1.2 && y < 2.8); return -40 - 10 * view.n * Math.log10(d) - (blocked ? view.wall : 0); };
+
+  function indoor(t) {
+    const S = 6, people = [[Math.sin(t * .4) * 2.5 - 2, 1.5 + Math.cos(t * .4) * 1.5], [3.4, Math.sin(t * .3) * 2.5 - 1]];
+    if (view.layers.RF) for (let x = -S; x < S; x += .4) for (let y = -S; y < S; y += .4) {
+      const v = Math.max(0, Math.min(1, (rssi(x + .2, y + .2) + 85) / 45));
+      fill([P(x, y), P(x + .36, y), P(x + .36, y + .36), P(x, y + .36)], `hsla(${240 - v * 240},100%,50%,.28)`);
+    }
+    if (view.layers.Medan) for (let i = -S; i <= S; i++) { L([i, -S, 0], [i, S, 0], 'rgba(0,210,255,.3)', .7, false); L([-S, i, 0], [S, i, 0], 'rgba(0,210,255,.3)', .7, false); }
+    if (view.layers.Bangunan) {
+      [[-S, -S, S, -S], [-S, -S, -S, S], [S, -S, S, S], [1, -S, 1, 1.2], [1, 2.8, 1, S]].forEach(([a, b, c, d]) => {
+        fill([P(a, b), P(c, d), P(c, d, 2.6), P(a, b, 2.6)], 'rgba(20,150,220,.10)');
+        for (let h = 0; h <= 2.6; h += .65) L([a, b, h], [c, d, h], h > 2 || h === 0 ? '#35d8ff' : 'rgba(53,216,255,.3)', h > 2 ? 1.5 : .8, h > 2);
+        L([a, b, 0], [a, b, 2.6], '#35d8ff', 1.5); L([c, d, 0], [c, d, 2.6], '#35d8ff', 1.5);
+      });
+      [[-3, -.5, 2.2, 1.1, .75, 165], [-3, -1.6, .6, .6, .5, 185], [-1.8, .6, .6, .6, .5, 185], [-3.6, 4.6, 3, 1.1, .7, 260], [3.6, -5, 2.4, .7, 2, 200], [4.5, 3.8, 2, 2.6, .55, 280]]
+        .sort((a, b) => P(a[0], a[1])[2] - P(b[0], b[1])[2]).forEach(([x, y, dx, dy, dz, hue]) => box(x, y, 0, dx, dy, dz, hue));
+    }
+    if (view.layers.RF) {
+      box(-4, -3, 1.2, .7, .4, .2, 40);
+      for (let i = 0; i < 4; i++) { const r = ((t * .5 + i / 4) % 1) * 7; for (const z of [.6, 1.3, 2]) ring(-4, -3, z, r * (z === 1.3 ? 1 : .8), `rgba(255,200,70,${.7 * (1 - r / 7)})`); }
+      tag(-4, -3, 1.5, ['Sumber WiFi', `n=${view.n} dinding=${view.wall} dB`], '#ffd45a');
+      tag(4, 0, .1, [`RSSI model ${rssi(4, 0).toFixed(0)} dBm`], '#9fe6ff');
+    }
+    if (view.layers.Atmosfer) for (let i = 0; i < 220; i++) { const a = (t * .15 + rnd(i, 61)) % 1; dot(P(-5.8 + a * 8, -1 + (rnd(i, 62) - .5) * 3 * a + Math.sin(a * 9 + i) * .2, 2.4 - a * 1.6), `rgba(150,230,255,${.8 * (1 - a)})`, 2); }
+    return { S, people };
+  }
+
+  const shape = (x, y, z, r, sides, color) => stroke(Array.from({ length: sides + 1 }, (_, i) => { const a = i / sides * TAU - Math.PI / 2; return P(x + r * Math.cos(a), y + r * Math.sin(a), z); }), color, 1.5, false);
+  function grid(size, inside) {
+    const step = inside ? 1 : size / 8;
+    for (let i = -size; i <= size + 0.01; i += step) { L([i, -size, 0.02], [i, size, 0.02], 'rgba(90,220,255,.28)', 0.7, false); L([-size, i, 0.02], [size, i, 0.02], 'rgba(90,220,255,.28)', 0.7, false); }
+    g.font = 'bold 13px sans-serif';
+    [['U', 0, -1], ['T', 1, 0], ['S', 0, 1], ['B', -1, 0]].forEach(([n, x, y]) => { const q = P(x * (size + 1), y * (size + 1)); g.fillStyle = n === 'U' ? '#ffd45a' : '#aef4ff'; g.fillText(n, q[0] - 4, q[1] + 4); });
+  }
+  const sweepAngle = t => (t * 0.9) % TAU;
+  function radar(size, inside, t) {
+    const ox = inside ? 0 : 0, oy = inside ? 5.8 : 0;
+    if (inside) { // sensor mmWave: bidang pandang ±60°, jangkauan 6 m
+      const mid = -Math.PI / 2, half = Math.PI / 3, a = mid + Math.sin(t * 1.5) * half;
+      for (const r of [2, 4, 6]) { ring(ox, oy, 0.05, r, 'rgba(80,255,150,.7)', 1, mid - half, mid + half); const q = P(ox, oy - r, 0.05); g.font = '11px sans-serif'; g.fillStyle = '#8dffb5'; g.fillText(r + ' m', q[0] + 3, q[1]); }
+      [-half, half].forEach(d => L([ox, oy, 0.05], [ox + 6 * Math.cos(mid + d), oy + 6 * Math.sin(mid + d), 0.05], '#4dff94', 1.2));
+      L([ox, oy, 0.05], [ox + 6 * Math.cos(a), oy + 6 * Math.sin(a), 0.05], '#aaffcc', 2);
+      return;
+    }
+    const unit = size / 16, head = sweepAngle(t);
+    for (const km of [5, 10, 15]) { ring(0, 0, 0.05, km * unit, 'rgba(80,255,150,.6)'); const q = P(0, -km * unit, 0.05); g.font = '11px sans-serif'; g.fillStyle = '#8dffb5'; g.fillText(km + ' km', q[0] + 3, q[1]); }
+    const R = 15 * unit;
+    for (let i = 0; i < 26; i++) { const a = head - i * 0.035; fill([P(0, 0, 0.1), P(R * Math.cos(a), R * Math.sin(a), 0.1), P(R * Math.cos(a - 0.04), R * Math.sin(a - 0.04), 0.1)], `rgba(50,255,130,${0.22 * (1 - i / 26)})`); }
+    for (let j = 0; j < 4; j++) { const az = j * Math.PI / 4; stroke(Array.from({ length: 25 }, (_, i) => { const e = i / 24 * Math.PI, r = R * Math.cos(e); return P(r * Math.cos(az), r * Math.sin(az), R * 0.55 * Math.sin(e)); }), 'rgba(80,255,170,.16)', 0.8, false); }
+  }
+  // Penanda domain di tanah: segitiga udara, kotak darat, belah ketupat laut, segi enam antariksa.
+  function mark(o, x, y, z, t, inside) {
+    const [, color, sides] = DOMAIN[o.type] || ['Darat', '#fff', 4], ground = inside || o.type === 'Maritim' ? 0.05 : height(x, y) + 0.1;
+    shape(x, y, ground, view.selected === o.id ? 0.9 : 0.6, sides, color);
+    if (z - ground > 0.6) L([x, y, ground], [x, y, z], color, 0.8, false);
+    const trail = trails.get(o.id) || []; trails.set(o.id, trail);
+    const last = trail[trail.length - 1];
+    if (last && Math.hypot(x - last[0], y - last[1]) > 4) trail.length = 0;
+    if (!last || t - last[3] > 0.25) trail.push([x, y, z, t]);
+    if (trail.length > 30) trail.shift();
+    if (trail.length > 1) stroke(trail.map(q => P(q[0], q[1], q[2])), color, 1.2, false);
+    if (!inside) { const since = (sweepAngle(t) - Math.atan2(y, x) + TAU * 2) % TAU; if (view.layers.Radar && since < 1.2) ring(x, y, ground, 0.5 + since, `rgba(120,255,160,${1 - since / 1.2})`, 1.5); }
+    hits.push({ id: o.id, p: P(x, y, z), x, y });
+    if (view.selected === o.id) {
+      if (view.follow) { view.px = x; view.py = y; }
+      if (!inside) L([0, 0, 0.3], [x, y, z], '#ffffff', 1, false);
+    }
+  }
+
+  return {
+    view, turn, zoomBy, preset, reset,
+    pan: (dx, dy) => k && pan(dx, dy),
+    draw(t, { tracks = [], sensors = null, real = false } = {}) {
+      const w = canvas.clientWidth, h = canvas.clientHeight; if (!w || !h) return;
+      const d = Math.min(2, devicePixelRatio || 1);
+      if (canvas.width !== Math.round(w * d) || canvas.height !== Math.round(h * d)) { canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); }
+      g = canvas.getContext('2d'); g.setTransform(d, 0, 0, d, 0, 0); W = w; H = h;
+      g.globalCompositeOperation = 'source-over';
+      const bg = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) * .7); bg.addColorStop(0, '#062036'); bg.addColorStop(1, '#01060d'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+      const inside = view.scene === 'indoor', pitch = view.pitch;
+      hits.length = 0;
+      k = Math.min(w / (inside ? 17 : 34), h / (inside ? 12 : 23)) * view.zoom;
+      ca = Math.cos(view.yaw); sa = Math.sin(view.yaw); sp = Math.sin(pitch); cp = Math.cos(pitch);
+      g.globalCompositeOperation = 'lighter';
+      let size = inside ? 6 : 13, people = [];
+      if (!real) { if (inside) ({ people } = indoor(t)); else outdoor(t); }
+      frame(size, t);
+      if (view.layers.Grid) grid(size, inside);
+      if (view.layers.Radar && !real) radar(size, inside, t);
+      if (view.layers.Objek) {
+        if (inside && !real) { if (view.domains.Darat) people.forEach(([x, y], i) => { const o = { id: `Orang-${i + 1}`, type: 'Orang' }; mark(o, x, y, 0.9, t, true); model.Orang(x, y, 0, 0, t); tag(x, y, 1.9, [`${o.id} (simulasi)`], '#ffd45a'); }); }
+        else tracks.filter(o => view.domains[DOMAIN[o.type]?.[0] ?? 'Darat']).forEach(o => {
+          const s = inside ? size / 20 : size / 16, clamp = v => Math.max(-size + 1, Math.min(size - 1, v * s));
+          const x = clamp(o.x), y = clamp(-o.y), z = { Pesawat: 7, UAV: 4.5, Satelit: 11, Maritim: .1 }[o.type] ?? height(x, y) + .2;
+          const zz = o.type === 'Maritim' && !real ? .15 : z, yy = o.type === 'Maritim' && !real ? river(x) : y;
+          const live = !sensors || o.src.some(id => sensors[id]);
+          g.globalAlpha = 1;
+          mark(o, x, yy, zz, t, inside);
+          (model[o.type] || ((a, b, c) => box(a, b, c, .6, .6, .6, 50)))(x, yy, zz, (o.hdg - 90) * Math.PI / 180, t);
+          const lines = [`${o.id} ${o.type}${live ? '' : ' (usang)'}`, o.type === 'Satelit' ? '7,6 km/s' : `${o.spd} km/j`];
+          if (view.selected === o.id) {
+            const range = Math.hypot(o.x, o.y), bearing = (Math.atan2(o.x, o.y) * 180 / Math.PI + 360) % 360, alt = (o.alt ?? 0) / 1000;
+            lines.push(`Jarak ${range.toFixed(1)} km, arah ${bearing.toFixed(0)}°`, `Elevasi ${(Math.atan2(alt, range) * 180 / Math.PI).toFixed(1)}°`);
+          }
+          tag(x, yy, zz + .5, lines, live ? DOMAIN[o.type]?.[1] ?? '#8ff6ff' : '#9aa');
+        });
+      }
+      drawLabels();
+    },
+    bind() {
+      const pts = new Map(); let prev = null, moved = 0;
+      const measure = () => { const v = [...pts.values()]; return v.length === 2 ? { x: (v[0][0] + v[1][0]) / 2, y: (v[0][1] + v[1][1]) / 2, d: Math.hypot(v[1][0] - v[0][0], v[1][1] - v[0][1]), a: Math.atan2(v[1][1] - v[0][1], v[1][0] - v[0][0]) } : null; };
+      canvas.style.touchAction = 'none'; canvas.tabIndex = 0;
+      canvas.oncontextmenu = e => e.preventDefault();
+      canvas.onpointerdown = e => { pts.set(e.pointerId, [e.clientX, e.clientY]); canvas.setPointerCapture(e.pointerId); canvas.focus({ preventScroll: true }); prev = measure(); if (pts.size === 1) moved = 0; else moved = 99; };
+      canvas.onpointermove = e => {
+        const p = pts.get(e.pointerId); if (!p) return;
+        const dx = e.clientX - p[0], dy = e.clientY - p[1]; moved += Math.abs(dx) + Math.abs(dy);
+        pts.set(e.pointerId, [e.clientX, e.clientY]);
+        if (pts.size === 1) {
+          if (view.drag === 'geser' || e.shiftKey || e.buttons === 2 || e.buttons === 4) pan(dx, dy); else turn(dx * 0.008, dy * 0.006);
+        } else {
+          const now = measure();
+          if (now && prev) { zoomBy(now.d / (prev.d || now.d)); pan(now.x - prev.x, now.y - prev.y); turn(Math.atan2(Math.sin(now.a - prev.a), Math.cos(now.a - prev.a)), 0); }
+          prev = now;
+        }
+      };
+      canvas.onpointerup = canvas.onpointercancel = e => {
+        if (e.type === 'pointerup' && pts.size === 1 && moved < 8) {
+          const r = canvas.getBoundingClientRect();
+          const hit = hits.find(h => Math.hypot(h.p[0] - (e.clientX - r.left), h.p[1] - (e.clientY - r.top)) < 28);
+          if (hit) { view.selected = hit.id; view.onSelect?.(hit.id); }
+        }
+        pts.delete(e.pointerId); prev = measure();
+      };
+      canvas.addEventListener('wheel', e => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.12 : 0.89); }, { passive: false });
+      canvas.addEventListener('keydown', e => {
+        const act = { ArrowLeft: () => pan(30, 0), ArrowRight: () => pan(-30, 0), ArrowUp: () => pan(0, 30), ArrowDown: () => pan(0, -30), q: () => turn(-0.12, 0), e: () => turn(0.12, 0), r: () => turn(0, 0.1), f: () => turn(0, -0.1), '+': () => zoomBy(1.2), '=': () => zoomBy(1.2), '-': () => zoomBy(0.83), 0: reset }[e.key];
+        if (act) { e.preventDefault(); e.stopPropagation(); act(); }
+      });
+    },
+    // Papan tombol navigasi di atas kanvas; tahan tombol untuk gerak terus.
+    controls(parent) {
+      const style = 'position:absolute;right:6px;bottom:6px;display:grid;grid-template-columns:repeat(4,36px);gap:3px';
+      const pad = document.createElement('div'); pad.style.cssText = style;
+      const add = (label, title, fn, repeat = true) => {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = b.ariaLabel = title;
+        b.style.cssText = 'height:32px;padding:0;font:13px sans-serif;color:#e3f6fb;background:rgba(8,32,48,.85);border:1px solid #1b7390;border-radius:4px;touch-action:none';
+        let timer = 0; const stop = () => clearInterval(timer);
+        if (repeat) { b.onpointerdown = () => { fn(); stop(); timer = setInterval(fn, 70); }; b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.onclick = e => { if (!e.detail) fn(); }; }
+        else b.onclick = () => fn(b);
+        pad.append(b); return b;
+      };
+      add('⟲', 'Putar kiri', () => turn(-0.06, 0)); add('▲', 'Geser ke atas', () => k && pan(0, 14)); add('⟳', 'Putar kanan', () => turn(0.06, 0)); add('+', 'Perbesar', () => zoomBy(1.06));
+      add('◀', 'Geser ke kiri', () => k && pan(14, 0)); add('⌂', 'Atur ulang', reset, false); add('▶', 'Geser ke kanan', () => k && pan(-14, 0)); add('−', 'Perkecil', () => zoomBy(0.94));
+      add('⤒', 'Miringkan ke atas', () => turn(0, 0.04)); add('▼', 'Geser ke bawah', () => k && pan(0, -14)); add('⤓', 'Miringkan ke bawah', () => turn(0, -0.04));
+      add('✥', 'Mode seret: geser atau putar', b => { view.drag = view.drag === 'geser' ? 'putar' : 'geser'; b.style.background = view.drag === 'geser' ? '#1c8fb0' : 'rgba(8,32,48,.85)'; }, false);
+      parent.append(pad);
+    },
+  };
+}
+
+const c=document.querySelector('canvas'),holo=createHolo(c),v=holo.view,nav=document.querySelector('nav');holo.bind();
+const btn=(t,f)=>{const b=document.createElement('button');b.textContent=t;b.onclick=()=>f(b);nav.append(b);return b};
+const group=(a,key)=>{const bs=a.map(([l,x])=>btn(l,()=>{v[key]=x;bs.forEach((b,i)=>b.ariaPressed=a[i][1]===x)}));bs.forEach((b,i)=>b.ariaPressed=a[i][1]===v[key])};
+group([['Outdoor','outdoor'],['Indoor','indoor']],'scene');['Iso','Atas','Depan','Samping'].forEach(n=>btn(n,()=>holo.preset(n)));
+btn('Ikuti',b=>b.ariaPressed=v.follow=!v.follow);holo.controls(document.querySelector('main'));v.selected='U-031';
+Object.keys(v.domains).forEach(n=>btn(n,b=>b.ariaPressed=v.domains[n]=!v.domains[n]).ariaPressed='true');
+Object.keys(v.layers).forEach(n=>btn(n,b=>b.ariaPressed=v.layers[n]=!v.layers[n]).ariaPressed='true');
+for(const[l,key,min,max,step]of[['Path loss n','n',1.6,4,.1],['Dinding dB','wall',0,20,1]]){const x=Object.assign(document.createElement('input'),{type:'range',min,max,step,value:v[key]});x.oninput=()=>v[key]=+x.value;const lb=document.createElement('label');lb.append(l,x);nav.append(lb)}
+btn('Layar penuh',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.());
+const T=[['A-017','Pesawat',482,275,-9,10],['G-024','Kendaraan',72,132,4,-3],['M-008','Maritim',36,67,-7,-10],['U-031','UAV',68,219,9,3],['S-002','Satelit',27360,125,14,9]].map(([id,type,spd,hdg,x,y])=>({id,type,spd,hdg,x,y,alt:{'A-017':10200,'G-024':48,'M-008':12,'U-031':120,'S-002':520000}[id],src:['x']}));
+let t=0,last=performance.now();
+(function loop(now){const dt=Math.min(.1,Math.max(0,(now-last)/1000));if(dt>=.033){last=now;t+=dt;T.forEach(o=>{if(o.type==='Satelit')return;const a=o.hdg*Math.PI/180,s=o.type==='Pesawat'?1.2:.3;o.x+=Math.sin(a)*s*dt;o.y+=Math.cos(a)*s*dt;if(Math.abs(o.x)>15)o.x*=-.95;if(Math.abs(o.y)>15)o.y*=-.95});holo.draw(t,{tracks:T})}requestAnimationFrame(loop)})(last);
+</script></body></html>
