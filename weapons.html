@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>FIDI-SCIE - Weapon Engagement & HUD</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+        :root {
+            --bg: #04080d;
+            --panel: #0d131a;
+            --border: #1a2a3a;
+            --txt: #c0d8f0;
+            --dim: #5a7a90;
+            --green: #00ff66;
+            --cyan: #00ccff;
+            --amber: #ffaa00;
+            --red: #ff3333;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--txt);
+            font-family: 'Share Tech Mono', monospace;
+            height: 100vh;
+            display: grid;
+            grid-template-columns: 300px 1fr 320px;
+            grid-template-rows: 50px 1fr 80px;
+            gap: 6px;
+            padding: 6px;
+            overflow: hidden;
+        }
+        /* --- GLOBAL PANELS --- */
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        h2 { font-size: 12px; color: var(--cyan); border-bottom: 1px solid var(--border); padding-bottom: 5px; margin-bottom: 10px; display: flex; justify-content: space-between; }
+        
+        /* --- HEADER --- */
+        header {
+            grid-column: span 3;
+            display: flex; justify-content: space-between; align-items: center;
+            background: var(--panel); border: 1px solid var(--border); padding: 0 15px;
+        }
+        .sys-title { color: var(--green); font-size: 16px; font-weight: bold; letter-spacing: 2px; }
+        .sim-warn { color: var(--red); font-size: 12px; animation: blink 1s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.2; } }
+        
+        .master-arm { display: flex; align-items: center; gap: 10px; }
+        .arm-btn {
+            background: rgba(255, 51, 51, 0.1); border: 2px solid var(--red); color: var(--red);
+            padding: 8px 20px; font-size: 14px; font-weight: bold; cursor: pointer;
+            text-transform: uppercase; transition: 0.2s; box-shadow: 0 0 10px rgba(255,51,51,0.2) inset;
+        }
+        .arm-btn.armed { background: var(--red); color: #fff; box-shadow: 0 0 20px rgba(255,51,51,0.6); }
+        .arm-btn.safe { border-color: var(--green); color: var(--green); background: rgba(0,255,102,0.1); box-shadow: 0 0 10px rgba(0,255,102,0.2) inset;}
+        /* --- LEFT PANEL (WEAPONS) --- */
+        .weapon-station { border: 1px solid var(--border); margin-bottom: 8px; padding: 8px; }
+        .weapon-station.active { border-color: var(--cyan); background: rgba(0, 204, 255, 0.05); }
+        .ws-header { display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; margin-bottom: 5px; }
+        .ws-data { display: flex; justify-content: space-between; font-size: 10px; color: var(--dim); }
+        
+        .status-armed { color: var(--red); font-weight: bold; }
+        .status-rdy { color: var(--amber); font-weight: bold; }
+        .status-safe { color: var(--green); }
+        /* --- CENTER PANEL (HUD) --- */
+        .hud-panel { padding: 0; background: #000; overflow: hidden; position: relative; }
+        canvas#hudCanvas { width: 100%; height: 100%; display: block; }
+        
+        .hud-overlay-text { position: absolute; color: var(--green); font-size: 12px; text-shadow: 0 0 5px var(--green); pointer-events: none; }
+        .hud-tl { top: 20px; left: 20px; }
+        .hud-tr { top: 20px; right: 20px; text-align: right; }
+        .hud-bl { bottom: 20px; left: 20px; }
+        .hud-br { bottom: 20px; right: 20px; text-align: right; }
+        /* --- RIGHT PANEL (TARGET INFO) --- */
+        .target-data { font-size: 11px; margin-bottom: 8px; }
+        .t-row { display: flex; justify-content: space-between; margin-bottom: 4px; border-bottom: 1px dashed var(--border); padding-bottom: 2px; }
+        .t-val { color: #fff; font-weight: bold; }
+        
+        .lock-btn {
+            width: 100%; padding: 10px; background: rgba(255, 170, 0, 0.1); border: 1px solid var(--amber);
+            color: var(--amber); font-size: 14px; font-weight: bold; cursor: pointer; margin-top: 10px;
+            text-transform: uppercase; transition: 0.2s;
+        }
+        .lock-btn.locked { background: var(--amber); color: #000; box-shadow: 0 0 15px var(--amber); }
+        
+        /* --- FOOTER (FIRE CONTROLS) --- */
+        footer {
+            grid-column: span 3; display: flex; align-items: center; justify-content: space-between;
+            background: var(--panel); border: 1px solid var(--border); padding: 0 20px;
+        }
+        .fire-btn {
+            background: rgba(255, 51, 51, 0.1); border: 2px solid var(--red); color: var(--red);
+            padding: 15px 50px; font-size: 20px; font-weight: bold; cursor: pointer; letter-spacing: 3px;
+            border-radius: 5px; transition: 0.1s; box-shadow: 0 0 15px rgba(255,51,51,0.3);
+        }
+        .fire-btn:active { background: var(--red); color: #fff; transform: scale(0.95); }
+        .fire-btn:disabled { opacity: 0.3; cursor: not-allowed; border-color: var(--dim); box-shadow: none; }
+        
+        .sys-log { font-size: 11px; color: var(--dim); width: 300px; height: 40px; overflow: hidden; line-height: 1.2; }
+        /* Responsive */
+        @media (max-width: 1024px) {
+            body { grid-template-columns: 1fr; grid-template-rows: auto; overflow-y: auto; height: auto; display: flex; flex-direction: column; }
+            header { flex-direction: column; gap: 10px; padding: 10px; height: auto; }
+            .hud-panel { height: 400px; }
+            footer { flex-direction: column; gap: 10px; padding: 15px; height: auto; }
+            .fire-btn { width: 100%; }
+        }
+    </style>
+</head>
+<body>
+    <!-- HEADER -->
+    <header>
+        <div class="sys-title">FIDI-SCIE // WEAPON CONTROL SYSTEM</div>
+        <div class="sim-warn">[ SIMULATION MODE - NO LIVE WEAPONS ]</div>
+        <div class="master-arm">
+            <span style="font-size: 10px; color: var(--dim);">MASTER ARM</span>
+            <button class="arm-btn safe" id="masterArmBtn">SAFE</button>
+        </div>
+    </header>
+    <!-- LEFT PANEL: WEAPON STORES -->
+    <div class="panel">
+        <h2>WEAPON STORES <span style="color:var(--dim)">UCAV-MQ9</span></h2>
+        
+        <div class="weapon-station active" id="ws-1">
+            <div class="ws-header">
+                <span>STA 1: AGM-114 HELLFIRE</span>
+                <span class="status-rdy" id="ws1-status">READY</span>
+            </div>
+            <div class="ws-data"><span>QTY: 2</span><span>LASER GUIDED</span></div>
+        </div>
+        <div class="weapon-station" id="ws-2">
+            <div class="ws-header">
+                <span>STA 2: GBU-12 PAVEWAY</span>
+                <span class="status-safe" id="ws2-status">SAFE</span>
+            </div>
+            <div class="ws-data"><span>QTY: 1</span><span>GPS/LASER</span></div>
+        </div>
+        <div class="weapon-station" id="ws-3">
+            <div class="ws-header">
+                <span>STA 3: 30MM CANNON</span>
+                <span class="status-rdy" id="ws3-status">READY</span>
+            </div>
+            <div class="ws-data"><span>AMMO: 1150</span><span>HEI-T</span></div>
+        </div>
+        <h2 style="margin-top: 20px;">SYSTEM HEALTH</h2>
+        <div class="t-row"><span>Fire Control Comp</span><span style="color:var(--green)">NOMINAL</span></div>
+        <div class="t-row"><span>Laser Designator</span><span style="color:var(--green)">ARMED</span></div>
+        <div class="t-row"><span>Data Link</span><span style="color:var(--green)">SECURE</span></div>
+        <div class="t-row"><span>Targeting Pod</span><span style="color:var(--green)">SLAVED</span></div>
+    </div>
+    <!-- CENTER PANEL: HUD -->
+    <div class="panel hud-panel">
+        <canvas id="hudCanvas"></canvas>
+        
+        <div class="hud-overlay-text hud-tl">
+            FLIR: WHOT<br>
+            WPN: AGM-114<br>
+            LASER: ARM
+        </div>
+        <div class="hud-overlay-text hud-tr" id="hudLockStatus">
+            TGT: SEARCHING...
+        </div>
+        <div class="hud-overlay-text hud-bl">
+            SPD: <span id="hudSpd">0</span> KT<br>
+            ALT: <span id="hudAlt">0</span> FT
+        </div>
+        <div class="hud-overlay-text hud-br">
+            HDG: <span id="hudHdg">000</span>°<br>
+            RNG: <span id="hudRng">---</span> NM
+        </div>
+    </div>
+    <!-- RIGHT PANEL: TARGET DATA -->
+    <div class="panel">
+        <h2>TARGET ENGAGEMENT</h2>
+        
+        <div class="target-data">
+            <div class="t-row"><span>TRACK ID</span><span class="t-val" id="tgtId">---</span></div>
+            <div class="t-row"><span>CLASSIFICATION</span><span class="t-val" id="tgtClass">---</span></div>
+            <div class="t-row"><span>BEARING</span><span class="t-val" id="tgtBrg">---</span></div>
+            <div class="t-row"><span>RANGE</span><span class="t-val" id="tgtRng">---</span></div>
+            <div class="t-row"><span>CLOSURE RATE</span><span class="t-val" id="tgtClosure">---</span></div>
+            <div class="t-row"><span>WEZ (Weapon Envelope)</span><span class="t-val" id="tgtWez">---</span></div>
+        </div>
+        <button class="lock-btn" id="lockBtn">DESIGNATE TARGET</button>
+        <h2 style="margin-top: 20px;">ENGAGEMENT RULES</h2>
+        <div style="font-size: 10px; color: var(--dim); line-height: 1.4;">
+            ROE: WEAPONS TIGHT.<br>
+            Requires positive ID and Master Arm. Human-in-the-loop confirmation mandatory before pickle.
+        </div>
+    </div>
+    <!-- FOOTER: FIRE CONTROL -->
+    <footer>
+        <div class="sys-log" id="sysLog">SYS READY. Awaiting target designation...</div>
+        <button class="fire-btn" id="fireBtn" disabled>PICKLE / FIRE</button>
+        <div style="font-size: 10px; color: var(--dim); text-align: right; width: 150px;">
+            TRIGGER: <span id="triggerStatus" style="color:var(--green)">SAFE</span><br>
+            STORES: <span id="storesStatus" style="color:var(--green)">FULL</span>
+        </div>
+    </footer>
+    <!-- JAVASCRIPT -->
+    <script>
+        // --- ELEMENTS ---
+        const masterArmBtn = document.getElementById('masterArmBtn');
+        const lockBtn = document.getElementById('lockBtn');
+        const fireBtn = document.getElementById('fireBtn');
+        const sysLog = document.getElementById('sysLog');
+        const hudLockStatus = document.getElementById('hudLockStatus');
+        
+        let isArmed = false;
+        let isTargetLocked = false;
+        let targetData = { id: '', class: '', bearing: 0, range: 0 };
+        let isMissileFlying = false;
+        // --- HUD CANVAS SETUP ---
+        const canvas = document.getElementById('hudCanvas');
+        const ctx = canvas.getContext('2d');
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        // --- LOGGING ---
+        function logMsg(msg, color = 'var(--green)') {
+            sysLog.innerHTML = `[${new Date().toISOString().slice(11, 19)}] <span style="color:${color}">${msg}</span>`;
+        }
+        // --- MASTER ARM LOGIC ---
+        masterArmBtn.addEventListener('click', () => {
+            isArmed = !isArmed;
+            if (isArmed) {
+                masterArmBtn.textContent = 'ARMED';
+                masterArmBtn.className = 'arm-btn armed';
+                document.getElementById('triggerStatus').textContent = 'ARMED';
+                document.getElementById('triggerStatus').style.color = 'var(--red)';
+                document.getElementById('ws2-status').textContent = 'READY';
+                document.getElementById('ws2-status').className = 'status-rdy';
+                logMsg("MASTER ARM: ENGAGED. WEAPONS FREE.", "var(--red)");
+            } else {
+                masterArmBtn.textContent = 'SAFE';
+                masterArmBtn.className = 'arm-btn safe';
+                document.getElementById('triggerStatus').textContent = 'SAFE';
+                document.getElementById('triggerStatus').style.color = 'var(--green)';
+                document.getElementById('ws2-status').textContent = 'SAFE';
+                document.getElementById('ws2-status').className = 'status-safe';
+                logMsg("MASTER ARM: SAFE. WEAPONS HOLD.");
+                // Force unlock if disarmed
+                if (isTargetLocked) lockBtn.click();
+            }
+            updateFireButton();
+        });
+        // --- TARGET LOCK LOGIC ---
+        lockBtn.addEventListener('click', () => {
+            if (!isTargetLocked) {
+                // Simulate locking onto a target
+                isTargetLocked = true;
+                targetData = {
+                    id: 'TRK-' + Math.floor(Math.random()*9000 + 1000),
+                    class: 'ARMORED VEHICLE',
+                    bearing: Math.floor(Math.random() * 360),
+                    range: (Math.random() * 5 + 1).toFixed(2) // 1-6 NM
+                };
+                
+                // Update UI
+                lockBtn.textContent = 'BREAK LOCK';
+                lockBtn.classList.add('locked');
+                hudLockStatus.textContent = 'TGT: LOCKED';
+                hudLockStatus.style.color = 'var(--red)';
+                
+                document.getElementById('tgtId').textContent = targetData.id;
+                document.getElementById('tgtClass').textContent = targetData.class;
+                document.getElementById('tgtBrg').textContent = targetData.bearing + '°';
+                document.getElementById('tgtRng').textContent = targetData.range + ' NM';
+                document.getElementById('tgtClosure').textContent = '120 KT';
+                document.getElementById('tgtWez').textContent = 'IN RANGE';
+                document.getElementById('tgtWez').style.color = 'var(--green)';
+                
+                logMsg(`TARGET LOCKED: ${targetData.id}. Awaiting authorization.`, "var(--amber)");
+            } else {
+                isTargetLocked = false;
+                lockBtn.textContent = 'DESIGNATE TARGET';
+                lockBtn.classList.remove('locked');
+                hudLockStatus.textContent = 'TGT: SEARCHING...';
+                hudLockStatus.style.color = 'var(--green)';
+                
+                document.getElementById('tgtId').textContent = '---';
+                document.getElementById('tgtClass').textContent = '---';
+                document.getElementById('tgtBrg').textContent = '---';
+                document.getElementById('tgtRng').textContent = '---';
+                document.getElementById('tgtClosure').textContent = '---';
+                document.getElementById('tgtWez').textContent = '---';
+                
+                logMsg("TARGET LOCK BROKEN.");
+            }
+            updateFireButton();
+        });
+        function updateFireButton() {
+            if (isArmed && isTargetLocked && !isMissileFlying) {
+                fireBtn.disabled = false;
+            } else {
+                fireBtn.disabled = true;
+            }
+        }
+        // --- FIRE CONTROL LOGIC ---
+        fireBtn.addEventListener('click', () => {
+            if (!isArmed || !isTargetLocked || isMissileFlying) return;
+            isMissileFlying = true;
+            fireBtn.disabled = true;
+            logMsg(`FOX TWO! ${targetData.id} ENGAGED.`, "var(--red)");
+            
+            document.getElementById('storesStatus').textContent = '1X AGM-114';
+            document.getElementById('ws-1').querySelector('.ws-header span:last-child').textContent = 'EMPTY';
+            document.getElementById('ws-1').querySelector('.ws-header span:last-child').className = 'status-safe';
+            document.getElementById('ws-1').querySelector('.ws-data span:first-child').textContent = 'QTY: 1';
+            // Reset after 5 seconds (Impact)
+            setTimeout(() => {
+                logMsg(`SPLASH. ${targetData.id} DESTROYED.`, "var(--amber)");
+                isMissileFlying = false;
+                lockBtn.click(); // Break lock after impact
+                // Reset stores for demo
+                setTimeout(() => {
+                    document.getElementById('storesStatus').textContent = 'FULL';
+                    const ws1 = document.getElementById('ws-1');
+                    ws1.querySelector('.ws-header span:last-child').textContent = 'READY';
+                    ws1.querySelector('.ws-header span:last-child').className = 'status-rdy';
+                    ws1.querySelector('.ws-data span:first-child').textContent = 'QTY: 2';
+                }, 3000);
+            }, 5000);
+        });
+        // --- HUD RENDERING ANIMATION ---
+        let flightSpeed = 240;
+        let flightAlt = 24100;
+        let flightHdg = 42;
+        let time = 0;
+        function drawHUD() {
+            const w = canvas.width, h = canvas.height;
+            const cx = w/2, cy = h/2;
+            
+            ctx.clearRect(0, 0, w, h);
+            
+            // Basic color
+            ctx.strokeStyle = 'rgba(0, 255, 102, 0.8)';
+            ctx.fillStyle = 'rgba(0, 255, 102, 0.8)';
+            ctx.lineWidth = 2;
+            ctx.font = '14px monospace';
+            ctx.textAlign = 'center';
+            // 1. Flight Path Marker (Waterline)
+            ctx.beginPath();
+            ctx.moveTo(cx, cy - 20); ctx.lineTo(cx - 15, cy); ctx.lineTo(cx, cy + 20); ctx.lineTo(cx + 15, cy); ctx.closePath();
+            ctx.stroke();
+            
+            // 2. Pitch Ladder (Simulated)
+            for (let i = -3; i <= 3; i++) {
+                if (i === 0) continue;
+                let y = cy + i * 50;
+                ctx.beginPath();
+                ctx.moveTo(cx - 60, y); ctx.lineTo(cx - 20, y);
+                ctx.moveTo(cx + 20, y); ctx.lineTo(cx + 60, y);
+                ctx.stroke();
+                ctx.fillText(Math.abs(i*10).toString(), cx - 80, y + 5);
+                ctx.fillText(Math.abs(i*10).toString(), cx + 80, y + 5);
+            }
+            // 3. Heading Tape (Top)
+            ctx.beginPath();
+            ctx.moveTo(cx - 150, 40); ctx.lineTo(cx + 150, 40);
+            ctx.stroke();
+            ctx.fillText(flightHdg.toString().padStart(3, '0'), cx, 30);
+            // 4. Target Reticle (If Locked)
+            if (isTargetLocked) {
+                // Draw target box that moves slightly based on time
+                let tx = cx + Math.sin(time) * 100;
+                let ty = cy + Math.cos(time * 1.5) * 50;
+                
+                // Target Box
+                ctx.strokeStyle = 'var(--red)'; // Red for lock
+                ctx.strokeRect(tx - 30, ty - 30, 60, 60);
+                
+                // Corner brackets
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.moveTo(tx - 35, ty - 20); ctx.lineTo(tx - 35, ty - 35); ctx.lineTo(tx - 20, ty - 35);
+                ctx.moveTo(tx + 35, ty - 20); ctx.lineTo(tx + 35, ty - 35); ctx.lineTo(tx + 20, ty - 35);
+                ctx.moveTo(tx - 35, ty + 20); ctx.lineTo(tx - 35, ty + 35); ctx.lineTo(tx - 20, ty + 35);
+                ctx.moveTo(tx + 35, ty + 20); ctx.lineTo(tx + 35, ty + 35); ctx.lineTo(tx + 20, ty + 35);
+                ctx.stroke();
+                
+                // Dashed line from center to target
+                ctx.setLineDash([5, 5]);
+                ctx.lineWidth = 1;
+                ctx.strokeStyle = 'rgba(255, 51, 51, 0.5)';
+                ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tx, ty); ctx.stroke();
+                ctx.setLineDash([]);
+                // Target Data text near box
+                ctx.fillStyle = 'var(--red)';
+                ctx.fillText("AGM-114", tx, ty - 45);
+            }
+            // 5. Simulated Flight Data (Updating)
+            time += 0.02;
+            if (Math.floor(time*100) % 10 === 0) {
+                flightSpeed = Math.floor(230 + Math.random() * 20);
+                flightAlt = Math.floor(24000 + Math.random() * 200);
+                document.getElementById('hudSpd').textContent = flightSpeed;
+                document.getElementById('hudAlt').textContent = flightAlt;
+                if (isTargetLocked) {
+                    document.getElementById('hudRng').textContent = targetData.range;
+                    document.getElementById('hudHdg').textContent = targetData.bearing.toString().padStart(3, '0');
+                } else {
+                    document.getElementById('hudRng').textContent = '---';
+                    document.getElementById('hudHdg').textContent = flightHdg.toString().padStart(3, '0');
+                }
+            }
+            requestAnimationFrame(drawHUD);
+        }
+        // Start HUD
+        resizeCanvas();
+        drawHUD();
+        logMsg("HUD INITIALIZED. SYS NOMINAL.");
+    </script>
+</body>
+</html>
