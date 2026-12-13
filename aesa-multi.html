@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FIDI-SCIE AESA Command Center</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+
+        :root {
+            --bg: #060b14;
+            --panel-bg: #0d131a;
+            --border: #1a2a3a;
+            --txt-main: #c0d8f0;
+            --txt-dim: #5a7a90;
+            --green: #00ff66;
+            --cyan: #00ccff;
+            --amber: #ffaa00;
+            --red: #ff3333;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--bg);
+            color: var(--txt-main);
+            font-family: 'Share Tech Mono', monospace;
+            height: 100vh;
+            display: grid;
+            grid-template-columns: 280px 1fr 320px;
+            grid-template-rows: 45px 1fr 200px 25px;
+            gap: 6px;
+            padding: 6px;
+            overflow: hidden;
+            /* Background grid pattern */
+            background-image: 
+                linear-gradient(rgba(0, 255, 102, 0.02) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 255, 102, 0.02) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* --- GLOBAL PANEL STYLES --- */
+        .panel {
+            background: var(--panel-bg);
+            border: 1px solid var(--border);
+            padding: 8px;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+        }
+        /* Corner accents for military feel */
+        .panel::before, .panel::after {
+            content: ''; position: absolute; width: 6px; height: 6px; pointer-events: none;
+        }
+        .panel::before { top: -1px; left: -1px; border-top: 2px solid var(--cyan); border-left: 2px solid var(--cyan); }
+        .panel::after { bottom: -1px; right: -1px; border-bottom: 2px solid var(--cyan); border-right: 2px solid var(--cyan); }
+
+        h2 {
+            font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+            color: var(--cyan); border-bottom: 1px solid var(--border);
+            padding-bottom: 4px; margin-bottom: 6px;
+        }
+        .sub-h2 { font-size: 10px; color: var(--amber); margin-top: 6px; margin-bottom: 4px; }
+
+        /* --- HEADER --- */
+        header {
+            grid-column: span 3;
+            display: flex; justify-content: space-between; align-items: center;
+            background: var(--panel-bg); border: 1px solid var(--border); padding: 0 15px;
+        }
+        .header-left { display: flex; align-items: center; gap: 15px; }
+        .logo { font-size: 16px; font-weight: bold; color: var(--green); letter-spacing: 2px; }
+        .sys-id { font-size: 11px; color: var(--txt-dim); }
+        .sim-warning { color: var(--red); font-weight: bold; font-size: 12px; animation: blink 2s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.3; } }
+        
+        .header-right { display: flex; gap: 20px; font-size: 11px; }
+        .header-data span { color: var(--txt-dim); }
+        .header-data strong { color: var(--txt-main); font-weight: normal; }
+        .status-ready { color: var(--green); font-weight: bold; }
+
+        /* --- LEFT PANEL (Subsystems & Logs) --- */
+        .left-panel { grid-column: 1; grid-row: 2; overflow-y: auto; }
+        .status-row { display: flex; justify-content: space-between; font-size: 10px; margin-bottom: 4px; }
+        .status-bar { height: 3px; background: #1a2a3a; margin-bottom: 8px; width: 100%; }
+        .status-fill { height: 100%; background: var(--green); width: 100%; }
+        .status-fill.warn { background: var(--amber); }
+        
+        .log-box { flex-grow: 1; overflow-y: auto; font-size: 10px; margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 5px; }
+        .log-entry { margin-bottom: 3px; display: flex; gap: 5px; }
+        .log-time { color: var(--txt-dim); }
+        .log-info { color: var(--cyan); }
+        .log-warn { color: var(--amber); }
+        .log-crit { color: var(--red); }
+
+        /* --- CENTER PANEL (RADAR PPI) --- */
+        .center-panel { grid-column: 2; grid-row: 2; padding: 0; background: #04080d; border-color: #0a2a1a; }
+        .radar-container { width: 100%; height: 100%; position: relative; display: flex; justify-content: center; align-items: center; }
+        canvas#radarCanvas { max-width: 100%; max-height: 100%; aspect-ratio: 1/1; }
+        
+        .radar-overlay { position: absolute; width: 100%; height: 100%; pointer-events: none; }
+        .azimuth-label { position: absolute; font-size: 10px; color: var(--green); opacity: 0.5; }
+
+        /* --- RIGHT PANEL (Tracks & 3D) --- */
+        .right-panel { grid-column: 3; grid-row: 2; display: flex; flex-direction: column; gap: 6px; padding: 0; background: transparent; border: none; }
+        .right-panel::before, .right-panel::after { display: none; }
+        
+        .track-panel { flex: 1; background: var(--panel-bg); border: 1px solid var(--border); padding: 8px; display: flex; flex-direction: column; overflow: hidden; }
+        .table-container { overflow-y: auto; flex: 1; }
+        table { width: 100%; border-collapse: collapse; font-size: 10px; text-align: left; }
+        th { color: var(--txt-dim); border-bottom: 1px solid var(--border); padding: 4px; font-weight: normal; position: sticky; top: 0; background: var(--panel-bg); }
+        td { padding: 4px; border-bottom: 1px dotted #1a2a3a; }
+        
+        .geo-panel { height: 180px; background: var(--panel-bg); border: 1px solid var(--border); padding: 8px; position: relative; display: flex; flex-direction: column; }
+        /* Pseudo-3D Wireframe Map using CSS Grid & SVG */
+        .geo-map { flex: 1; position: relative; background: #04080d; border: 1px solid #1a2a3a; overflow: hidden; margin-top: 5px; }
+        .grid-3d { position: absolute; bottom: -50%; left: -50%; width: 200%; height: 200%; background-image: linear-gradient(var(--border) 1px, transparent 1px), linear-gradient(90deg, var(--border) 1px, transparent 1px); background-size: 20px 20px; transform: perspective(300px) rotateX(60deg); }
+        .target-dot { position: absolute; width: 6px; height: 6px; background: var(--red); border-radius: 50%; box-shadow: 0 0 5px var(--red); }
+
+        /* --- BOTTOM PANEL (Sensors & Analytics) --- */
+        .bottom-panel { grid-column: span 3; grid-row: 3; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; background: transparent; border: none; padding: 0; }
+        .bottom-panel::before, .bottom-panel::after { display: none; }
+        .b-panel { background: var(--panel-bg); border: 1px solid var(--border); padding: 8px; display: flex; flex-direction: column; }
+        
+        .sensor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 10px; }
+        .sensor-item { display: flex; justify-content: space-between; border: 1px solid #1a2a3a; padding: 3px 5px; }
+        .sensor-item span:last-child { color: var(--green); }
+
+        .analytics-list { font-size: 10px; display: flex; flex-direction: column; gap: 4px; }
+        .analytics-row { display: flex; justify-content: space-between; border-bottom: 1px dashed #1a2a3a; padding-bottom: 2px; }
+        .ai-summary { font-size: 10px; color: var(--cyan); margin-top: 5px; border-left: 2px solid var(--cyan); padding-left: 5px; }
+
+        /* --- FOOTER --- */
+        footer { grid-column: span 3; grid-row: 4; display: flex; justify-content: space-between; font-size: 9px; color: var(--txt-dim); align-items: center; padding: 0 10px; background: var(--panel-bg); border: 1px solid var(--border); }
+        .footer-item { display: flex; gap: 5px; align-items: center; }
+        .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+        
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 4px; }
+        ::-webkit-scrollbar-thumb { background: var(--border); }
+
+        /* Responsive Mobile Adjustments */
+        @media (max-width: 1024px) {
+            body { grid-template-columns: 1fr; grid-template-rows: auto; overflow-y: auto; height: auto; }
+            header { flex-direction: column; gap: 10px; padding: 10px; }
+            .sim-warning { font-size: 10px; }
+            .left-panel, .center-panel, .right-panel, .bottom-panel { grid-column: 1; }
+            .center-panel { height: 400px; }
+            .bottom-panel { grid-template-columns: 1fr; }
+            .geo-panel { height: 250px; }
+            footer { flex-direction: column; gap: 5px; padding: 10px; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- HEADER -->
+    <header>
+        <div class="header-left">
+            <div class="logo">FIDI-SCIE</div>
+            <div class="sys-id">AESA RADAR & MULTI-DOMAIN C2</div>
+            <div class="sim-warning">[ SIMULATION MODE - EXERCISE ONLY ]</div>
+        </div>
+        <div class="header-right">
+            <div class="header-data"><span>OP:</span> <strong>CDR-ALPHA</strong></div>
+            <div class="header-data"><span>MODE:</span> <strong class="status-ready">ACTIVE</strong></div>
+            <div class="header-data"><span>UTC:</span> <strong id="utcClock">--:--:--</strong></div>
+            <div class="header-data"><span>LOC:</span> <strong id="localClock">--:--:--</strong></div>
+        </div>
+    </header>
+
+    <!-- LEFT PANEL (RADAR SUBSYSTEMS) -->
+    <div class="panel left-panel">
+        <h2>RADAR SYSTEM STATUS</h2>
+        
+        <div class="sub-h2">AESA ARRAY</div>
+        <div class="status-row"><span>TRM MODULES</span> <span style="color:var(--green)">NOMINAL</span></div>
+        <div class="status-bar"><div class="status-fill" style="width: 98%;"></div></div>
+        
+        <div class="status-row"><span>COOLING SYS</span> <span style="color:var(--green)">STABLE</span></div>
+        <div class="status-bar"><div class="status-fill" style="width: 85%;"></div></div>
+
+        <div class="status-row"><span>POWER SUPPLY</span> <span style="color:var(--amber)">WARN</span></div>
+        <div class="status-bar"><div class="status-fill warn" style="width: 72%;"></div></div>
+
+        <div class="status-row"><span>DATA INTERFACE</span> <span style="color:var(--green)">LINKED</span></div>
+        <div class="status-bar"><div class="status-fill" style="width: 100%;"></div></div>
+
+        <div class="sub-h2">PROCESSING</div>
+        <div class="status-row"><span>SIGNAL PROC</span> <span style="color:var(--green)">NORMAL</span></div>
+        <div class="status-row"><span>DBF ENGINE</span> <span style="color:var(--green)">NORMAL</span></div>
+        <div class="status-row"><span>TIMING SYNC</span> <span style="color:var(--green)">LOCKED</span></div>
+
+        <h2 style="margin-top: 15px;">EVENT & ALARM LOG</h2>
+        <div class="log-box" id="eventLog">
+            <div class="log-entry"><span class="log-time">[--:--:--]</span> <span class="log-info">System initialized.</span></div>
+        </div>
+    </div>
+
+    <!-- CENTER PANEL (RADAR PPI) -->
+    <div class="panel center-panel">
+        <div class="radar-container">
+            <canvas id="radarCanvas" width="800" height="800"></canvas>
+            <!-- Overlay Azimuth numbers -->
+            <div class="radar-overlay" id="radarOverlay"></div>
+        </div>
+    </div>
+
+    <!-- RIGHT PANEL (TRACKS & 3D MAP) -->
+    <div class="right-panel">
+        <div class="track-panel">
+            <h2>TRACK & CONTACT INFO</h2>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>ID</th>
+                            <th>TYPE</th>
+                            <th>RNG</th>
+                            <th>BRG</th>
+                            <th>CONF</th>
+                            <th>SRC</th>
+                        </tr>
+                    </thead>
+                    <tbody id="trackTable">
+                        <!-- JS will populate this -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        
+        <div class="geo-panel">
+            <h2>3D GEOSPATIAL SURVEILLANCE</h2>
+            <div class="geo-map">
+                <div class="grid-3d"></div>
+                <!-- JS will inject target dots -->
+                <div id="geoMarkers"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM PANEL (SENSORS & ANALYTICS) -->
+    <div class="bottom-panel">
+        <div class="b-panel">
+            <h2>SENSOR FUSION MONITORING</h2>
+            <div class="sensor-grid">
+                <div class="sensor-item"><span>AESA RADAR</span> <span>ONLINE</span></div>
+                <div class="sensor-item"><span>EO/IR FEEDS</span> <span>ONLINE</span></div>
+                <div class="sensor-item"><span>GNSS POS</span> <span>3D FIX</span></div>
+                <div class="sensor-item"><span>AIS MARITIME</span> <span>ONLINE</span></div>
+                <div class="sensor-item"><span>WEATHER SNS</span> <span>ONLINE</span></div>
+                <div class="sensor-item"><span>GROUND SURV</span> <span>ONLINE</span></div>
+            </div>
+        </div>
+        
+        <div class="b-panel">
+            <h2>MULTI-DOMAIN ASSET STATUS</h2>
+            <div class="analytics-list">
+                <div class="analytics-row"><span>UAV FLEET (MQ-9)</span> <span style="color:var(--green)">2 ACTIVE</span></div>
+                <div class="analytics-row"><span>UGV ROVERS (TALON)</span> <span style="color:var(--green)">4 STANDBY</span></div>
+                <div class="analytics-row"><span>AIRSPACE TRAFFIC</span> <span style="color:var(--cyan)">14 CONTACTS</span></div>
+                <div class="analytics-row"><span>MARITIME VESSELS</span> <span style="color:var(--cyan)">3 TRACKED</span></div>
+            </div>
+        </div>
+
+        <div class="b-panel">
+            <h2>AI-ASSISTED SITUATIONAL AWARENESS</h2>
+            <div class="analytics-list">
+                <div class="analytics-row"><span>DATA ANOMALY</span> <span style="color:var(--green)">NONE DETECTED</span></div>
+                <div class="analytics-row"><span>SENSOR HEALTH</span> <span style="color:var(--green)">99.8%</span></div>
+            </div>
+            <div class="ai-summary" id="aiSummary">
+                Analyzing environment... No hostile intent detected in current sector. Weather patterns nominal.
+            </div>
+        </div>
+    </div>
+
+    <!-- FOOTER -->
+    <footer>
+        <div class="footer-item"><div class="status-dot"></div> NETWORK: SECURE (LINK-16)</div>
+        <div class="footer-item"><div class="status-dot"></div> DATABASE: SYNCED</div>
+        <div class="footer-item"><div class="status-dot"></div> COMMS: UPLINK ACTIVE</div>
+        <div class="footer-item"><div class="status-dot"></div> PROCESSOR: NOMINAL (22% LOAD)</div>
+        <div class="footer-item"><div class="status-dot" style="background: var(--amber);"></div> POWER: ON BACKUP (78%)</div>
+    </footer>
+
+    <!-- JAVASCRIPT FOR SIMULATION -->
+    <script>
+        // --- 1. CLOCK ---
+        setInterval(() => {
+            const now = new Date();
+            document.getElementById('utcClock').textContent = now.toISOString().slice(11, 19);
+            document.getElementById('localClock').textContent = now.toLocaleTimeString('en-GB');
+        }, 1000);
+
+        // --- 2. RADAR PPI CANVAS ---
+        const canvas = document.getElementById('radarCanvas');
+        const ctx = canvas.getContext('2d');
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const maxRadius = 380; // Padding from edge
+
+        let sweepAngle = 0;
+        let contacts = [];
+
+        // Generate random simulated contacts (Air, Sea, Ground)
+        function generateContacts() {
+            contacts = [];
+            const types = ['AIR', 'SEA', 'GND'];
+            for (let i = 0; i < 15; i++) {
+                contacts.push({
+                    id: `TRK-${Math.floor(Math.random()*9000)+1000}`,
+                    type: types[Math.floor(Math.random()*types.length)],
+                    angle: Math.random() * Math.PI * 2,
+                    distance: Math.random() * maxRadius * 0.9,
+                    history: [],
+                    conf: (Math.random() * 20 + 80).toFixed(1) + '%'
+                });
+            }
+        }
+        generateContacts();
+
+        function drawRadar() {
+            // Clear background
+            ctx.fillStyle = '#04080d';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Grid Rings
+            ctx.strokeStyle = '#0a2a1a';
+            ctx.lineWidth = 1;
+            for (let i = 1; i <= 4; i++) {
+                ctx.beginPath();
+                ctx.arc(centerX, centerY, (maxRadius / 4) * i, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Draw Crosshairs
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY - maxRadius); ctx.lineTo(centerX, centerY + maxRadius);
+            ctx.moveTo(centerX - maxRadius, centerY); ctx.lineTo(centerX + maxRadius, centerY);
+            ctx.stroke();
+
+            // Draw Azimuth degrees
+            ctx.fillStyle = '#00ff66';
+            ctx.font = '10px "Share Tech Mono"';
+            ctx.textAlign = 'center';
+            for (let deg = 0; deg < 360; deg += 30) {
+                let rad = (deg - 90) * (Math.PI / 180);
+                let tx = centerX + Math.cos(rad) * (maxRadius + 15);
+                let ty = centerY + Math.sin(rad) * (maxRadius + 15);
+                ctx.fillText(deg.toString().padStart(3, '0'), tx, ty);
+            }
+
+            // Draw Sweep (Radar Line)
+            let sweepRad = (sweepAngle - 90) * (Math.PI / 180);
+            
+            // Sweep Gradient Trail
+            let grad = ctx.createConicGradient(sweepRad, centerX, centerY);
+            grad.addColorStop(0, 'rgba(0, 255, 102, 0.4)');
+            grad.addColorStop(0.1, 'rgba(0, 255, 102, 0.0)');
+            grad.addColorStop(1, 'rgba(0, 255, 102, 0.0)');
+            
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.moveTo(centerX, centerY);
+            ctx.arc(centerX, centerY, maxRadius, sweepRad - 0.5, sweepRad);
+            ctx.fill();
+
+            // Draw Contacts
+            contacts.forEach(c => {
+                // Check if sweep just passed the contact to update history
+                let contactDeg = (c.angle * 180 / Math.PI + 90) % 360;
+                if (Math.abs(contactDeg - sweepAngle) < 3) {
+                    c.history.push({ x: centerX + Math.cos(c.angle)*c.distance, y: centerY + Math.sin(c.angle)*c.distance });
+                    if (c.history.length > 3) c.history.shift();
+                }
+
+                let cx = centerX + Math.cos(c.angle) * c.distance;
+                let cy = centerY + Math.sin(c.angle) * c.distance;
+
+                // Draw history trail
+                ctx.fillStyle = 'rgba(0, 255, 102, 0.2)';
+                c.history.forEach((h, index) => {
+                    ctx.beginPath();
+                    ctx.arc(h.x, h.y, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                // Draw Main Blip
+                ctx.fillStyle = c.type === 'AIR' ? '#00ff66' : (c.type === 'SEA' ? '#00ccff' : '#ffaa00');
+                ctx.beginPath();
+                ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Draw ID label
+                ctx.fillStyle = '#c0d8f0';
+                ctx.textAlign = 'left';
+                ctx.font = '9px "Share Tech Mono"';
+                ctx.fillText(c.id, cx + 8, cy + 3);
+            });
+
+            sweepAngle = (sweepAngle + 1.5) % 360;
+            requestAnimationFrame(drawRadar);
+        }
+        drawRadar();
+
+        // --- 3. POPULATE TRACK TABLE ---
+        function updateTable() {
+            const tbody = document.getElementById('trackTable');
+            tbody.innerHTML = '';
+            
+            // Sort by distance and take top 10
+            let sorted = [...contacts].sort((a,b) => a.distance - b.distance).slice(0, 10);
+            
+            sorted.forEach(c => {
+                let tr = document.createElement('tr');
+                let rangeKm = ((c.distance / maxRadius) * 200).toFixed(1); // Simulate 200km max range
+                let brg = Math.floor((c.angle * 180 / Math.PI + 90) % 360).toString().padStart(3, '0');
+                
+                tr.innerHTML = `
+                    <td style="color:var(--cyan)">${c.id}</td>
+                    <td>${c.type}</td>
+                    <td>${rangeKm}km</td>
+                    <td>${brg}°</td>
+                    <td style="color:var(--green)">${c.conf}</td>
+                    <td>RADAR</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+        setInterval(updateTable, 2000);
+        updateTable();
+
+        // --- 4. POPULATE EVENT LOG ---
+        function addLog(msg, type) {
+            const logBox = document.getElementById('eventLog');
+            const time = new Date().toLocaleTimeString('en-GB');
+            const entry = document.createElement('div');
+            entry.className = 'log-entry';
+            
+            let cls = 'log-info';
+            if (type === 'warn') cls = 'log-warn';
+            if (type === 'crit') cls = 'log-crit';
+            
+            entry.innerHTML = `<span class="log-time">[${time}]</span> <span class="${cls}">${msg}</span>`;
+            logBox.appendChild(entry);
+            logBox.scrollTop = logBox.scrollHeight;
+            
+            if (logBox.children.length > 30) logBox.removeChild(logBox.firstChild);
+        }
+
+        // Simulate random alarms
+        setInterval(() => {
+            const rand = Math.random();
+            if (rand < 0.2) addLog('AESA TRM MODULE 4B TEMP HIGH', 'warn');
+            else if (rand < 0.4) addLog('NEW CONTACT DETECTED', 'info');
+            else if (rand < 0.5) addLog('GNSS POSITION UPDATE', 'info');
+            else if (rand < 0.6) addLog('DATA LINK LATENCY > 50MS', 'warn');
+        }, 5000);
+
+        // --- 5. PSEUDO-3D GEOSPATIAL MAP ---
+        function updateGeoMap() {
+            const container = document.getElementById('geoMarkers');
+            container.innerHTML = '';
+            
+            // Map 3D contacts to a 2.5D plane (x, y)
+            contacts.slice(0, 5).forEach(c => {
+                const dot = document.createElement('div');
+                dot.className = 'target-dot';
+                
+                // Map polar coords to a rectangular pseudo-3D space
+                let x = 50 + (Math.cos(c.angle) * c.distance / maxRadius) * 40;
+                let y = 50 + (Math.sin(c.angle) * c.distance / maxRadius) * 40;
+                
+                dot.style.left = `${x}%`;
+                dot.style.top = `${y}%`;
+                
+                // 3D effect based on type
+                if(c.type === 'AIR') dot.style.backgroundColor = 'var(--red)';
+                if(c.type === 'SEA') dot.style.backgroundColor = 'var(--cyan)';
+                if(c.type === 'GND') dot.style.backgroundColor = 'var(--amber)';
+                
+                container.appendChild(dot);
+            });
+        }
+        setInterval(updateGeoMap, 2000);
+        updateGeoMap();
+
+    </script>
+</body>
+</html>
