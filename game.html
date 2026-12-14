@@ -13,7 +13,15 @@
 }
 *{box-sizing:border-box; margin:0; padding:0;}
 html,body{width:100%; height:100%; overflow:hidden; background:var(--bg); color:var(--ink);
-  font-family:'JetBrains Mono',ui-monospace,monospace; -webkit-user-select:none; user-select:none; touch-action:none;}
+  font-family:'JetBrains Mono',ui-monospace,monospace; -webkit-user-select:none; user-select:none;}
+/* CATATAN: touch-action TIDAK diset 'none' di sini lagi. Browser menghitung
+   touch-action sebagai gabungan (intersection) dari seluruh leluhur, jadi
+   kalau diset 'none' di html/body, elemen anak manapun (termasuk menu yang
+   perlu di-scroll) ikut terkunci walau anak itu sendiri declare 'pan-y'.
+   Solusinya: biarkan default di level global, dan kunci touch-action HANYA
+   pada kontrol gameplay yang benar-benar butuh (lihat aturan di bawah). */
+#canvas-wrap canvas{touch-action:none;}
+#mobile-controls .pad, #fireBtnMobile, #boostBtnMobile, #swapBtnMobile{touch-action:none;}
 .font-display{font-family:'Orbitron','JetBrains Mono',sans-serif;}
 #canvas-wrap{position:fixed; inset:0;}
 canvas{display:block; width:100%; height:100%;}
@@ -36,8 +44,9 @@ canvas{display:block; width:100%; height:100%;}
 .blink{animation:blink 1s infinite;}
 
 /* ================= MENU ================= */
-#menu{position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center;
-  gap:20px; padding:16px; overflow-y:auto;
+#menu{position:fixed; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center;
+  justify-content:flex-start; /* mulai dari atas, bukan tengah, supaya konten panjang tidak "terjepit" di tengah layar pendek */
+  gap:20px; padding:16px 16px 48px; overflow-y:auto; -webkit-overflow-scrolling:touch;
   background: radial-gradient(ellipse at 50% 12%, rgba(0,229,255,.1), transparent 55%),
               linear-gradient(180deg,#020810 0%, #061224 55%, #020810 100%);}
 #menu h1{font-family:'Orbitron',sans-serif; font-weight:900; letter-spacing:.1em; font-size:clamp(28px,6.5vw,52px);
@@ -81,14 +90,25 @@ canvas{display:block; width:100%; height:100%;}
 .mp-player-row .nm{color:var(--ink);}
 
 /* ================= PAUSE ================= */
-#pauseScreen{position:fixed; inset:0; z-index:60; display:none; flex-direction:column; gap:16px; align-items:center; justify-content:center; background:rgba(2,8,16,.9);}
+#pauseScreen{position:fixed; inset:0; z-index:60; display:none; flex-direction:column; gap:16px; align-items:center; justify-content:center; background:rgba(2,8,16,.9); overflow-y:auto; padding:20px;}
 #pauseScreen h2{font-family:'Orbitron'; letter-spacing:.2em; color:var(--cyan); font-size:24px;}
 #pauseScreen button{padding:10px 30px; background:transparent; border:1px solid var(--cyan); color:var(--ink); font-family:'JetBrains Mono'; letter-spacing:.15em; cursor:pointer; font-size:11px;}
 #keyhint{font-size:9px; color:var(--dim); max-width:460px; text-align:center; line-height:2;}
 
 /* ================= HUD ================= */
 #hud{display:none; position:fixed; inset:0; pointer-events:none; font-variant-numeric:tabular-nums;}
-#hud *{pointer-events:auto;}
+/* PENTING: tidak lagi "#hud *{pointer-events:auto}" secara blanket.
+   Sebelumnya aturan itu membuat lapisan dekoratif full-screen yang transparan
+   (vignette kena-tembak, border peringatan HP rendah, dsb.) ikut menangkap
+   klik/tap meski tak terlihat — ini yang membuat tap di radar seret tidak
+   sampai ke canvas radar. Sekarang pointer-events:auto HANYA diberikan ke
+   elemen yang memang interaktif. ------------------------------------- */
+#weaponPanel, #weaponPanel *,
+#combatPanel, #combatPanel *,
+#radarPanel, #radarPanel *,
+#mobile-controls, #mobile-controls *,
+#mpBadge, #mpPlayerList{ pointer-events:auto; }
+#radarCanvas{ cursor:pointer; }
 #topbar{position:absolute; top:10px; left:50%; transform:translateX(-50%); display:flex; gap:10px; align-items:center; padding:6px 16px; font-size:9px; letter-spacing:.14em;}
 #topbar .sep{color:var(--line);}
 #topbar .mode-tag{color:var(--amber);}
@@ -1430,4 +1450,3 @@ bootSkystrike();
 </script>
 </body>
 </html>
-
