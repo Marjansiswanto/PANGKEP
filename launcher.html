@@ -1,48 +1,522 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>DCS Smart Launcher</title>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
-        body { 
-            background: #050a0f; color: #00ffcc; font-family: 'Share Tech Mono', monospace; 
-            display: flex; flex-direction: column; justify-content: center; align-items: center; 
-            height: 100vh; margin: 0; text-align: center; padding: 20px; box-sizing: border-box;
-            background-image: linear-gradient(rgba(0, 255, 204, 0.03) 1px, transparent 1px); background-size: 100% 3px;
-        }
-        h1 { letter-spacing: 3px; margin-bottom: 10px; font-size: 22px; }
-        p { color: #5a7a90; font-size: 13px; margin-bottom: 25px; max-width: 320px; line-height: 1.5;}
-        
-        .btn-start { 
-            background: rgba(0, 255, 204, 0.1); border: 2px solid #00ffcc; color: #00ffcc; 
-            padding: 15px 30px; font-size: 18px; font-family: 'Share Tech Mono', monospace; 
-            cursor: pointer; border-radius: 8px; text-transform: uppercase; font-weight: bold;
-            margin-bottom: 30px; width: 100%; max-width: 300px;
-            box-shadow: 0 0 15px rgba(0,255,204,0.2);
-        }
-        .btn-start:active { background: #00ffcc; color: #050a0f; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#02070d">
+<title>FIDI-SCIE // Local Radar Setup Wizard</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+:root{
+  --bg:#02070d; --panel:#0a1420; --panel2:#0d131a; --border:#1a2a3a;
+  --primary:#00ffcc; --cyan:#00d4ff; --warn:#ffaa00; --crit:#ff3333;
+  --text:#c0d8f0; --dim:#5a7a90; --green:#3DF08A;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{
+  background:var(--bg); color:var(--text); font-family:'Share Tech Mono',monospace;
+  min-height:100dvh; padding:16px 12px 40px; overflow-y:auto;
+  background-image:
+    linear-gradient(rgba(0,255,204,0.02) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,255,204,0.02) 1px, transparent 1px);
+  background-size:20px 20px;
+}
 
-        .instruction-box { border: 1px solid #ffaa00; background: rgba(255, 170, 0, 0.05); padding: 15px; border-radius: 8px; max-width: 300px; text-align: left; }
-        .instruction-title { color: #ffaa00; font-size: 14px; font-weight: bold; margin-bottom: 8px; text-align: center;}
-        .instruction-step { color: #fff; font-size: 12px; line-height: 1.5; margin-bottom: 5px; }
-    </style>
+/* ============== HEADER ============== */
+.wiz-header{
+  max-width:640px; margin:0 auto 20px; text-align:center;
+  padding:14px; background:var(--panel); border:1px solid var(--border);
+  position:relative;
+}
+.wiz-header::before,.wiz-header::after{
+  content:''; position:absolute; width:10px; height:10px;
+  border-color:var(--primary); border-style:solid;
+}
+.wiz-header::before{top:-1px; left:-1px; border-width:2px 0 0 2px;}
+.wiz-header::after{bottom:-1px; right:-1px; border-width:0 2px 2px 0;}
+.wiz-header h1{color:var(--primary); font-size:17px; letter-spacing:2px;}
+.wiz-header .sub{color:var(--dim); font-size:11px; margin-top:4px; letter-spacing:1px;}
+
+.status{
+  display:inline-flex; align-items:center; gap:8px;
+  padding:8px 16px; margin-top:12px;
+  border:1px solid var(--border); border-radius:20px;
+  font-size:11px; letter-spacing:1px; transition:all .3s;
+}
+.status .dot{width:8px; height:8px; border-radius:50%; background:var(--dim);}
+.status.checking .dot{background:var(--warn); animation:blink 1s infinite;}
+.status.offline .dot{background:var(--crit);}
+.status.online .dot{background:var(--green);}
+.status.online{border-color:var(--green); color:var(--green);}
+.status.offline{border-color:var(--crit); color:var(--crit);}
+@keyframes blink{0%,100%{opacity:.3;}50%{opacity:1;}}
+
+.btn-check{
+  display:block; width:100%; margin-top:10px;
+  background:rgba(0,212,255,0.1); border:1px solid var(--cyan);
+  color:var(--cyan); padding:8px 12px; font-family:inherit; font-size:11px;
+  letter-spacing:1.5px; cursor:pointer; transition:.2s;
+}
+.btn-check:hover{background:rgba(0,212,255,0.2);}
+.btn-check:active{transform:scale(.98);}
+
+/* ============== STEPS ============== */
+.wiz-body{max-width:640px; margin:0 auto; display:flex; flex-direction:column; gap:12px;}
+.step{
+  background:var(--panel); border:1px solid var(--border); padding:14px;
+  position:relative;
+}
+.step.done{border-color:var(--green);}
+.step.done .step-check{color:var(--green);}
+.step-head{display:flex; align-items:center; gap:12px; margin-bottom:12px;}
+.step-num{
+  flex-shrink:0; width:32px; height:32px; display:flex;
+  align-items:center; justify-content:center;
+  background:rgba(0,255,204,0.1); border:1px solid var(--primary);
+  color:var(--primary); font-size:14px; font-weight:bold; border-radius:50%;
+}
+.step.done .step-num{background:rgba(61,240,138,0.15); border-color:var(--green); color:var(--green);}
+.step-head h2{font-size:13px; letter-spacing:1px; flex:1; color:var(--text);}
+.step-check{font-size:18px; color:var(--dim);}
+
+.step-content{font-size:12px; line-height:1.7;}
+.step-content p{margin-bottom:10px;}
+.step-content ol, .step-content ul{margin:8px 0 12px 22px;}
+.step-content li{margin-bottom:5px;}
+.step-content b{color:var(--cyan);}
+.hint{
+  padding:8px 10px; background:rgba(255,170,0,0.08);
+  border-left:2px solid var(--warn); font-size:11px; margin:10px 0;
+}
+
+/* ============== COMMAND BLOCK ============== */
+.cmd-block{
+  display:flex; align-items:stretch; gap:0; margin:12px 0;
+  background:#041018; border:1px solid var(--border);
+  position:relative;
+}
+.cmd-block code{
+  flex:1; padding:12px 10px; color:var(--green);
+  font-size:11px; word-break:break-all; line-height:1.5;
+  overflow-x:auto; white-space:pre-wrap;
+}
+.btn-copy{
+  background:rgba(0,255,204,0.08); border:none; border-left:1px solid var(--border);
+  color:var(--primary); padding:0 14px; font-family:inherit; font-size:11px;
+  cursor:pointer; letter-spacing:1px; transition:.2s; white-space:nowrap;
+}
+.btn-copy:hover{background:rgba(0,255,204,0.2);}
+.btn-copy.copied{background:var(--green); color:var(--bg);}
+
+/* ============== BUTTONS ============== */
+.actions{display:flex; gap:8px; flex-wrap:wrap; margin:12px 0;}
+.btn-link{
+  display:inline-flex; align-items:center; gap:6px;
+  padding:10px 16px; font-family:inherit; font-size:11px;
+  letter-spacing:1px; text-decoration:none; cursor:pointer;
+  background:rgba(0,255,204,0.1); border:1px solid var(--primary);
+  color:var(--primary); transition:.2s;
+}
+.btn-link:hover{background:rgba(0,255,204,0.2);}
+.btn-link:active{transform:scale(.97);}
+.btn-link.ghost{background:transparent; border-color:var(--border); color:var(--dim);}
+.btn-link.ghost:hover{color:var(--text); border-color:var(--text);}
+.btn-link.primary{background:var(--primary); color:var(--bg); font-weight:bold;}
+.btn-link.primary:hover{background:var(--cyan);}
+
+/* ============== CHECKBOX ============== */
+.confirm-check{
+  display:flex; align-items:center; gap:10px;
+  margin-top:14px; padding:10px; background:rgba(0,255,204,0.04);
+  border:1px dashed var(--border); cursor:pointer;
+  font-size:11px; color:var(--dim); transition:.2s;
+}
+.confirm-check:hover{border-color:var(--primary);}
+.confirm-check input{width:18px; height:18px; accent-color:var(--primary); cursor:pointer;}
+.confirm-check input:checked + span{color:var(--green);}
+
+/* ============== POLLING STATUS ============== */
+.poll-status{
+  padding:10px; text-align:center; font-size:11px;
+  border:1px dashed var(--border); margin:10px 0;
+  color:var(--warn); letter-spacing:1px;
+}
+.poll-status.online{color:var(--green); border-color:var(--green);}
+.poll-status.error{color:var(--crit); border-color:var(--crit);}
+
+/* ============== FOOTER ============== */
+.wiz-footer{
+  max-width:640px; margin:20px auto 0; text-align:center;
+  display:flex; gap:8px; justify-content:center; flex-wrap:wrap;
+}
+
+/* ============== IOS NOTICE ============== */
+.ios-notice{
+  max-width:640px; margin:20px auto; padding:16px;
+  background:rgba(255,64,64,0.1); border:1px solid var(--crit);
+  font-size:12px; line-height:1.7; text-align:center;
+}
+
+/* ============== SUCCESS OVERLAY ============== */
+#successOverlay{
+  position:fixed; inset:0; background:rgba(2,7,13,0.95);
+  z-index:9999; display:none; align-items:center; justify-content:center;
+  flex-direction:column; gap:20px; text-align:center; padding:20px;
+}
+#successOverlay.on{display:flex;}
+#successOverlay h2{
+  color:var(--green); font-size:26px; letter-spacing:3px;
+  text-shadow:0 0 20px var(--green);
+}
+#successOverlay p{color:var(--text); font-size:13px;}
+.loader-ring{
+  width:60px; height:60px; border:4px solid var(--border);
+  border-top-color:var(--green); border-radius:50%;
+  animation:spin 1s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+@media (max-width:480px){
+  .wiz-header h1{font-size:14px;}
+  .step{padding:12px;}
+  .cmd-block code{font-size:10px; padding:10px 8px;}
+  .btn-copy{padding:0 10px; font-size:10px;}
+  .actions{flex-direction:column;}
+  .btn-link{width:100%; justify-content:center;}
+}
+</style>
 </head>
 <body>
 
-    <h1>DCS COMMAND</h1>
-    <p>Gunakan tombol di bawah untuk membuka layar Radar Lokal (Termux).</p>
-    
-    <!-- TOMBOL LANGSUNG KE RADAR -->
-    <button class="btn-start" onclick="window.location.href='http://localhost:8080/radar.html'">LAUNCH RADAR</button>
+<div class="wiz-header">
+  <h1>◈ FIDI-SCIE // LOCAL RADAR SETUP</h1>
+  <div class="sub">Panduan Instalasi Radar Server di Perangkat Android</div>
+  <div id="serverStatus" class="status checking">
+    <span class="dot"></span>
+    <span id="statusText">MEMERIKSA SERVER...</span>
+  </div>
+  <button class="btn-check" onclick="checkServer(true)">↻ CEK ULANG SERVER</button>
+</div>
 
-    <div class="instruction-box">
-        <div class="instruction-title">⚠ JIKA LAYAR ERROR "SITE CAN'T BE REACHED"</div>
-        <div class="instruction-step">1. Tekan tombol Home HP Anda.</div>
-        <div class="instruction-step">2. Ketuk Widget Termux <b>[Start_Radar]</b> di layar utama.</div>
-        <div class="instruction-step">3. Buka kembali browser ini, lalu klik <b>LAUNCH RADAR</b> lagi.</div>
+<div id="iosNotice" class="ios-notice" style="display:none;">
+  ⚠ <b>Perangkat iOS terdeteksi.</b><br>
+  Termux hanya tersedia untuk Android. Silakan gunakan mode online (DCS Command versi GitHub) sebagai alternatif.<br><br>
+  <a href="dcs.html" class="btn-link primary">Buka DCS Command Online</a>
+</div>
+
+<div class="wiz-body" id="wizardBody">
+
+  <!-- STEP 1 -->
+  <section class="step" data-step="1" id="step1">
+    <div class="step-head">
+      <div class="step-num">1</div>
+      <h2>INSTALL F-DROID (APLIKASI OPEN-SOURCE)</h2>
+      <div class="step-check" id="ck1">○</div>
     </div>
+    <div class="step-content">
+      <p>Termux sudah <b>tidak tersedia di Google Play Store</b> karena kebijakan API Android baru. Anda perlu menginstal F-Droid (katalog aplikasi open-source) sebagai sumber resmi Termux.</p>
+      <ol>
+        <li>Ketuk <b>Download F-Droid APK</b> di bawah ini.</li>
+        <li>Buka file <b>F-Droid.apk</b> yang terunduh.</li>
+        <li>Jika muncul peringatan, izinkan instalasi dari sumber tidak dikenal.</li>
+        <li>Buka aplikasi F-Droid, tunggu sinkronisasi repositori selesai (1-2 menit).</li>
+      </ol>
+      <div class="actions">
+        <a href="https://f-droid.org/F-Droid.apk" target="_blank" rel="noopener" class="btn-link primary">⬇ Download F-Droid APK</a>
+        <a href="https://f-droid.org/" target="_blank" rel="noopener" class="btn-link ghost">🌐 Buka f-droid.org</a>
+      </div>
+      <label class="confirm-check">
+        <input type="checkbox" id="chk1" onchange="stepDone(1)">
+        <span>Saya sudah install aplikasi F-Droid</span>
+      </label>
+    </div>
+  </section>
 
+  <!-- STEP 2 -->
+  <section class="step" data-step="2" id="step2">
+    <div class="step-head">
+      <div class="step-num">2</div>
+      <h2>INSTALL TERMUX & TERMUX:API VIA F-DROID</h2>
+      <div class="step-check" id="ck2">○</div>
+    </div>
+    <div class="step-content">
+      <p>Buka aplikasi <b>F-Droid</b>, lalu cari dan instal aplikasi berikut:</p>
+      <ul>
+        <li><b>Termux</b> — terminal Linux utama (wajib).</li>
+        <li><b>Termux:API</b> — akses sensor Wi-Fi & GPS (wajib).</li>
+        <li><b>Termux:Widget</b> — tombol shortcut di home screen (opsional, sangat direkomendasikan).</li>
+      </ul>
+      <div class="actions">
+        <a href="https://f-droid.org/packages/com.termux/" target="_blank" rel="noopener" class="btn-link">📱 Termux</a>
+        <a href="https://f-droid.org/packages/com.termux.api/" target="_blank" rel="noopener" class="btn-link">📡 Termux:API</a>
+        <a href="https://f-droid.org/packages/com.termux.widget/" target="_blank" rel="noopener" class="btn-link ghost">🎛 Termux:Widget</a>
+      </div>
+      <label class="confirm-check">
+        <input type="checkbox" id="chk2" onchange="stepDone(2)">
+        <span>Saya sudah install Termux + Termux:API</span>
+      </label>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="step" data-step="3" id="step3">
+    <div class="step-head">
+      <div class="step-num">3</div>
+      <h2>BERI IZIN PERANGKAT KE TERMUX</h2>
+      <div class="step-check" id="ck3">○</div>
+    </div>
+    <div class="step-content">
+      <p>Android memblokir akses Wi-Fi jika izin lokasi belum diberikan. Atur manual di Pengaturan:</p>
+      <ol>
+        <li><b>Pengaturan → Aplikasi → Termux → Izin → Lokasi → "Selalu Izinkan"</b></li>
+        <li><b>Pengaturan → Aplikasi → Termux → Baterai → "Tanpa Batas / Unrestricted"</b></li>
+        <li><b>Buka aplikasi Termux:API → Berikan izin "Tampilkan di atas aplikasi lain"</b></li>
+      </ol>
+      <div class="hint">
+        💡 <b>Mengapa perlu?</b> Android 10+ mewajibkan izin lokasi & background untuk aplikasi yang memindai Wi-Fi. Tanpa ini, radar akan selalu "kosong" atau Termux dimatikan otomatis oleh sistem.
+      </div>
+      <label class="confirm-check">
+        <input type="checkbox" id="chk3" onchange="stepDone(3)">
+        <span>Saya sudah beri semua izin</span>
+      </label>
+    </div>
+  </section>
+
+  <!-- STEP 4 -->
+  <section class="step" data-step="4" id="step4">
+    <div class="step-head">
+      <div class="step-num">4</div>
+      <h2>JALANKAN INSTALLER DI TERMUX</h2>
+      <div class="step-check" id="ck4">○</div>
+    </div>
+    <div class="step-content">
+      <p>Buka aplikasi <b>Termux</b>, lalu salin dan tempel perintah di bawah ini. Perintah akan:</p>
+      <ul>
+        <li>Menginstal Python, Termux-API, dan Curl.</li>
+        <li>Mengunduh file radar, weapons, dan server ke folder Termux.</li>
+        <li>Membuat shortcut widget start-server.</li>
+        <li>Menjalankan server otomatis.</li>
+      </ul>
+      <div class="cmd-block">
+        <code id="cmdInstall">curl -sSL https://pangkep.fidi-scie.id/install.sh | bash</code>
+        <button class="btn-copy" onclick="copyCmd('cmdInstall', this)">📋 COPY</button>
+      </div>
+      <div class="hint">
+        💡 <b>Setelah berjalan:</b> Jangan menutup Termux. Tekan tombol Home HP untuk kembali ke browser. Server akan berjalan di latar belakang (dijaga oleh wake-lock).
+      </div>
+      <label class="confirm-check">
+        <input type="checkbox" id="chk4" onchange="stepDone(4)">
+        <span>Saya sudah menjalankan installer di Termux</span>
+      </label>
+    </div>
+  </section>
+
+  <!-- STEP 5 -->
+  <section class="step" data-step="5" id="step5">
+    <div class="step-head">
+      <div class="step-num">5</div>
+      <h2>VERIFIKASI & AUTO-REDIRECT</h2>
+      <div class="step-check" id="ck5">○</div>
+    </div>
+    <div class="step-content">
+      <p>Sistem akan otomatis memantau <b>localhost:8080</b> setiap 3 detik. Begitu server aktif, Anda akan langsung diarahkan ke layar radar.</p>
+      <div class="poll-status" id="pollStatus">⏳ Menunggu server aktif...</div>
+      <div class="actions">
+        <button class="btn-link primary" onclick="checkServer(true)">↻ Cek Sekarang</button>
+        <button class="btn-link ghost" onclick="goOnlineMode()">Lewati — Pakai Mode Online</button>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div class="wiz-footer">
+  <a href="index.html" class="btn-link ghost">◈ Kembali ke Logos Graphos</a>
+</div>
+
+<!-- SUCCESS OVERLAY -->
+<div id="successOverlay">
+  <div class="loader-ring"></div>
+  <h2>SERVER ONLINE</h2>
+  <p>Mengalihkan ke Radar...</p>
+</div>
+
+<script>
+/* ============================================================
+   CONFIG
+   ============================================================ */
+const LOCAL_RADAR_URL = 'http://localhost:8080/radar.html';
+const LOCAL_CHECK_URL = 'http://localhost:8080/wifi_targets.json';
+const ONLINE_URL = 'dcs.html';
+const POLL_INTERVAL = 3000;
+
+/* ============================================================
+   DETEKSI PERANGKAT
+   ============================================================ */
+const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+if (isIOS) {
+  document.getElementById('iosNotice').style.display = 'block';
+  document.getElementById('wizardBody').style.display = 'none';
+}
+
+/* ============================================================
+   SERVER CHECKER
+   ============================================================ */
+let isRedirecting = false;
+
+async function checkServer(verbose) {
+  if (isRedirecting) return false;
+  const statusEl = document.getElementById('serverStatus');
+  const statusText = document.getElementById('statusText');
+  const pollEl = document.getElementById('pollStatus');
+
+  statusEl.className = 'status checking';
+  statusText.textContent = 'MEMERIKSA SERVER...';
+  if (pollEl) { pollEl.className = 'poll-status'; pollEl.textContent = '⏳ Menunggu server aktif...'; }
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 2000);
+
+    const response = await fetch(LOCAL_CHECK_URL, {
+      signal: controller.signal,
+      cache: 'no-store',
+      mode: 'cors'
+    });
+    clearTimeout(timeout);
+
+    if (response.ok) {
+      statusEl.className = 'status online';
+      statusText.textContent = '✓ SERVER ONLINE';
+      if (pollEl) { pollEl.className = 'poll-status online'; pollEl.textContent = '✓ Server terdeteksi! Mengalihkan...'; }
+      // === AUTO REDIRECT ===
+      setTimeout(() => redirectToRadar(), 800);
+      return true;
+    } else {
+      throw new Error('Server responded non-OK');
+    }
+  } catch (err) {
+    statusEl.className = 'status offline';
+    statusText.textContent = '✕ SERVER OFFLINE';
+    if (pollEl) { pollEl.className = 'poll-status'; pollEl.textContent = '⏳ Menunggu server aktif...'; }
+
+    if (verbose) {
+      // Informasi tambahan jika fetch gagal karena network/CORS
+      if (err.name === 'TypeError' || err.name === 'AbortError') {
+        if (pollEl) pollEl.textContent = 'Server belum aktif atau browser memblokir akses. Coba aktifkan ulang server di Termux.';
+      }
+    }
+    return false;
+  }
+}
+
+function redirectToRadar() {
+  if (isRedirecting) return;
+  isRedirecting = true;
+  document.getElementById('successOverlay').classList.add('on');
+  setTimeout(() => {
+    window.location.href = LOCAL_RADAR_URL;
+  }, 1200);
+}
+
+/* ============================================================
+   POLLING LOOP
+   ============================================================ */
+let pollTimer = null;
+
+function startPolling() {
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(() => checkServer(false), POLL_INTERVAL);
+}
+
+function stopPolling() {
+  if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+}
+
+/* ============================================================
+   COPY COMMAND
+   ============================================================ */
+async function copyCmd(id, btn) {
+  const el = document.getElementById(id);
+  const text = el.textContent.trim();
+  let ok = false;
+
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch (e) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed; left:-9999px; top:0;';
+      document.body.appendChild(ta);
+      ta.select();
+      ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+    } catch (e2) { ok = false; }
+  }
+
+  if (ok) {
+    const oldText = btn.textContent;
+    btn.textContent = '✓ TERSALIN';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = oldText;
+      btn.classList.remove('copied');
+    }, 2000);
+  } else {
+    alert('Gagal menyalin. Silakan pilih teks secara manual, lalu Ctrl+C (atau tekan lama → Copy).');
+  }
+}
+
+/* ============================================================
+   STEP TRACKING
+   ============================================================ */
+function stepDone(num) {
+  const step = document.getElementById('step' + num);
+  const check = document.getElementById('ck' + num);
+  const chk = document.getElementById('chk' + num);
+  if (chk.checked) {
+    step.classList.add('done');
+    check.textContent = '✓';
+  } else {
+    step.classList.remove('done');
+    check.textContent = '○';
+  }
+}
+
+/* ============================================================
+   ONLINE FALLBACK
+   ============================================================ */
+function goOnlineMode() {
+  if (confirm('Anda akan diarahkan ke DCS Command versi ONLINE (tanpa Wi-Fi radar).\n\nLanjutkan?')) {
+    window.location.href = ONLINE_URL;
+  }
+}
+
+/* ============================================================
+   VISIBILITY CHANGE — CEK ULANG SAAT USER KEMBALI
+   ============================================================ */
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    checkServer(false);
+  }
+});
+
+/* ============================================================
+   INIT
+   ============================================================ */
+window.addEventListener('load', async () => {
+  // Cek pertama kali saat halaman dimuat
+  const online = await checkServer(false);
+  if (!online) {
+    // Server offline → mulai polling
+    startPolling();
+  }
+});
+
+// Jika halaman ditutup, bersihkan
+window.addEventListener('beforeunload', stopPolling);
+</script>
 </body>
 </html>
