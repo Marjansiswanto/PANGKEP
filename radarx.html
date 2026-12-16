@@ -1,0 +1,1689 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>DCS - Drone Command System (Multi-Domain Final)</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap');
+        :root {
+            --bg: #050a0f; --panel-bg: rgba(10, 20, 30, 0.85); --primary: #00ffcc; 
+            --secondary: #1a334d; --warn: #ffaa00; --crit: #ff3333; --text-muted: #5a7a90;
+            --font: 'Share Tech Mono', monospace;
+            --green: #00ff66; --cyan: #00ccff;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; user-select: none; }
+        body {
+            background-color: var(--bg); color: var(--primary); font-family: var(--font);
+            height: 100vh; display: grid; grid-template-columns: 320px 1fr 320px;
+            grid-template-rows: 50px 1fr 180px; gap: 10px; padding: 10px; overflow: hidden;
+            background-image: linear-gradient(rgba(0, 255, 204, 0.03) 1px, transparent 1px); background-size: 100% 3px;
+        }
+        .panel { background: var(--panel-bg); border: 1px solid var(--secondary); padding: 10px; display: flex; flex-direction: column; position: relative; overflow-y: auto; }
+        .panel::-webkit-scrollbar { width: 4px; }
+        .panel::-webkit-scrollbar-thumb { background: var(--secondary); }
+        .panel::before { content: ''; position: absolute; top: 0; left: 0; width: 10px; height: 10px; border-top: 2px solid var(--primary); border-left: 2px solid var(--primary); pointer-events: none;}
+        .panel::after { content: ''; position: absolute; bottom: 0; right: 0; width: 10px; height: 10px; border-bottom: 2px solid var(--primary); border-right: 2px solid var(--primary); pointer-events: none;}
+        h2 { font-size: 13px; letter-spacing: 2px; border-bottom: 1px solid var(--secondary); padding-bottom: 5px; margin-bottom: 8px; display: flex; justify-content: space-between; }
+        .sub-h2 { font-size: 11px; color: var(--warn); border-bottom: 1px dashed var(--secondary); padding-bottom: 3px; margin-top: 10px; margin-bottom: 5px;}
+        header { grid-column: span 3; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--secondary); padding: 0 10px; }
+        .logo { font-size: 20px; font-weight: bold; letter-spacing: 4px; }
+        .logo span { color: var(--warn); }
+        .header-data { display: flex; gap: 15px; font-size: 13px; align-items: center;}
+        .blink { animation: blink 1s infinite alternate; }
+        @keyframes blink { from { opacity: 0.4; } to { opacity: 1; } }
+        .data-row { display: flex; justify-content: space-between; font-size: 12px; padding: 4px 0; border-bottom: 1px dotted #1a334d; }
+        .data-val { color: #fff; font-weight: bold; font-family: var(--font); }
+        .bar-container { width: 100%; height: 4px; background: var(--secondary); margin-top: 2px; margin-bottom: 6px; }
+        .bar-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.5s; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+        .sensor-box { border: 1px solid var(--secondary); padding: 3px 5px; font-size: 10px; text-align: center; }
+        .weapon-box { border: 1px solid var(--secondary); padding: 4px; font-size: 11px; display: flex; justify-content: space-between; align-items: center;}
+
+        /* ============== SERVER STATUS ============== */
+        .srv-badge {
+            display: inline-flex; align-items: center; gap: 6px;
+            padding: 5px 11px; cursor: pointer;
+            border: 1px solid var(--primary); color: var(--primary);
+            background: rgba(0,255,204,0.1);
+            font-size: 11px; letter-spacing: 1.5px; font-family: var(--font); font-weight: bold;
+            border-radius: 4px; transition: all 0.25s;
+        }
+        .srv-badge:hover { background: rgba(0,255,204,0.2); }
+        .srv-badge .srv-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+        .srv-badge.offline {
+            border-color: var(--crit); color: var(--crit);
+            background: rgba(255,51,51,0.15);
+            animation: blinkOffline 0.9s infinite;
+        }
+        @keyframes blinkOffline {
+            0%, 45% { opacity: 1; box-shadow: 0 0 12px rgba(255,51,51,0.6); }
+            46%, 100% { opacity: 0.55; box-shadow: 0 0 4px rgba(255,51,51,0.3); }
+        }
+        .srv-badge.online-mode {
+            border-color: var(--cyan); color: var(--cyan);
+            background: rgba(0,204,255,0.15);
+            box-shadow: 0 0 12px rgba(0,204,255,0.4);
+        }
+        .srv-badge.scanning-mode {
+            border-color: var(--warn); color: var(--warn);
+            background: rgba(255,170,0,0.15);
+            animation: blink 0.8s infinite;
+        }
+        .srv-badge.both-mode {
+            border-color: var(--green); color: var(--green);
+            background: rgba(0,255,102,0.15);
+            box-shadow: 0 0 12px rgba(0,255,102,0.4);
+        }
+        #serverInfoBanner {
+            position: fixed; top: 62px; left: 50%; transform: translateX(-50%);
+            padding: 8px 18px; background: rgba(255,51,51,0.15);
+            border: 1px solid var(--crit); color: var(--crit);
+            font-size: 11px; letter-spacing: 1px; z-index: 200;
+            display: none; text-align: center; max-width: 90vw; border-radius: 4px;
+            animation: blinkOffline 1.2s infinite;
+        }
+        #serverInfoBanner.on { display: block; }
+        #serverInfoBanner b { color: #fff; }
+
+        /* ============== TERMUX MONITOR ============== */
+        #termuxMonitor {
+            position: fixed; bottom: 12px; right: 12px;
+            width: 380px; max-width: calc(100vw - 24px); height: 220px;
+            background: #000; border: 1px solid var(--green);
+            box-shadow: 0 0 20px rgba(0,255,102,0.2);
+            z-index: 900; display: flex; flex-direction: column;
+            font-family: var(--font); transition: all 0.3s ease; border-radius: 4px; overflow: hidden;
+        }
+        #termuxMonitor.minimized { height: 32px; }
+        #termuxMonitor.minimized .tm-body { display: none; }
+        #termuxMonitor.hidden { display: none; }
+        .tm-header {
+            background: #041a0a; padding: 5px 10px;
+            border-bottom: 1px solid var(--green);
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 10px; letter-spacing: 1px; color: var(--green); flex-shrink: 0;
+        }
+        .tm-title { display: flex; align-items: center; gap: 6px; }
+        .tm-title .tm-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); }
+        .tm-title .tm-dot.off { background: var(--crit); box-shadow: 0 0 6px var(--crit); }
+        .tm-controls { display: flex; gap: 4px; }
+        .tm-controls button {
+            background: transparent; border: 1px solid var(--secondary);
+            color: var(--green); cursor: pointer; font-family: var(--font); font-size: 10px;
+            padding: 2px 6px; border-radius: 3px; transition: 0.15s;
+        }
+        .tm-controls button:hover { background: rgba(0,255,102,0.15); border-color: var(--green); }
+        .tm-body { flex: 1; overflow-y: auto; padding: 6px 10px; font-size: 10px; line-height: 1.55; color: var(--green); background: #000; }
+        .tm-body::-webkit-scrollbar { width: 4px; }
+        .tm-body::-webkit-scrollbar-thumb { background: rgba(0,255,102,0.3); }
+        .tm-line { margin-bottom: 1px; word-break: break-all; }
+        .tm-time { color: #3a8a3a; }
+        .tm-info { color: var(--green); }
+        .tm-error { color: var(--crit); }
+        .tm-warn { color: var(--warn); }
+        .tm-banner { color: var(--green); font-weight: bold; border-bottom: 1px dashed rgba(0,255,102,0.3); padding-bottom: 2px; margin-bottom: 3px; }
+
+        /* ============== MODALS ============== */
+        #serverModal, #btsMapModal, #engageMapModal {
+            position: fixed; inset: 0; background: rgba(2,7,13,0.92);
+            z-index: 9999; display: none; align-items: center; justify-content: center; padding: 20px;
+        }
+        #serverModal.on, #btsMapModal.on, #engageMapModal.on { display: flex; }
+        .modal-box {
+            background: var(--panel-bg); border: 2px solid var(--crit);
+            padding: 20px; max-width: 420px; width: 100%;
+            box-shadow: 0 0 40px rgba(255,51,51,0.3); border-radius: 6px;
+            animation: modalIn 0.2s ease;
+        }
+        @keyframes modalIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal-box h3 { color: var(--crit); font-size: 14px; letter-spacing: 2px; border-bottom: 1px solid var(--crit); padding-bottom: 8px; margin-bottom: 14px; text-align: center; }
+        .modal-box p { font-size: 12px; line-height: 1.7; margin-bottom: 10px; color: #c0d8f0; }
+        .modal-box ol { margin: 10px 0 14px 20px; font-size: 12px; line-height: 1.8; color: #c0d8f0; }
+        .modal-box ol li { margin-bottom: 4px; }
+        .modal-box b { color: var(--primary); }
+        .modal-box .cmd { background: #000; border: 1px solid var(--secondary); padding: 8px 10px; font-size: 11px; color: var(--green); word-break: break-all; margin: 8px 0; border-radius: 3px; }
+        .modal-box .modal-actions { display: flex; gap: 8px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+        .modal-box button { padding: 8px 20px; font-family: var(--font); font-size: 12px; letter-spacing: 1px; cursor: pointer; border-radius: 4px; transition: 0.15s; }
+        .modal-box .btn-primary { background: rgba(0,255,204,0.15); border: 1px solid var(--primary); color: var(--primary); }
+        .modal-box .btn-primary:hover { background: rgba(0,255,204,0.3); }
+        .modal-box .btn-ghost { background: transparent; border: 1px solid var(--secondary); color: var(--text-muted); }
+        .modal-box .btn-ghost:hover { color: #fff; border-color: #fff; }
+
+        /* ============== MAP MODALS ============== */
+        .map-modal-content {
+            background: #050a0f; border: 2px solid var(--cyan);
+            border-radius: 6px; width: 100%; max-width: 900px; height: 90vh;
+            display: flex; flex-direction: column;
+            box-shadow: 0 0 40px rgba(0,204,255,0.3);
+            animation: modalIn 0.25s ease;
+        }
+        .map-modal-header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 16px; background: #0d131a;
+            border-bottom: 1px solid var(--cyan);
+            color: var(--cyan); font-size: 13px; letter-spacing: 2px;
+        }
+        .map-modal-header button {
+            background: rgba(255,51,51,0.15); border: 1px solid var(--crit);
+            color: var(--crit); padding: 5px 12px; font-family: var(--font); font-size: 11px;
+            cursor: pointer; border-radius: 3px;
+        }
+        .map-modal-header button:hover { background: rgba(255,51,51,0.3); }
+        #btsMap, #engageMap { flex: 1; width: 100%; }
+        .map-modal-footer {
+            padding: 10px 16px; background: #0d131a; border-top: 1px solid var(--cyan);
+            color: var(--text-muted); font-size: 11px; letter-spacing: 1px;
+            display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+        }
+        .map-modal-footer b { color: var(--primary); }
+
+        #btsMap .leaflet-tile-container img, #engageMap .leaflet-tile-container img {
+            filter: brightness(0.55) contrast(1.15) hue-rotate(170deg) saturate(0.7);
+        }
+        .leaflet-popup-content-wrapper {
+            background: #0d131a !important; color: #c0d8f0 !important;
+            border: 1px solid var(--cyan) !important;
+            font-family: var(--font) !important;
+        }
+        .leaflet-popup-tip { background: #0d131a !important; }
+        .leaflet-popup-content { font-size: 11px !important; }
+
+        .bts-marker-wrapper { background: none; border: none; }
+        .bts-blink-marker {
+            width: 22px; height: 22px; border-radius: 50%;
+            background: rgba(0,255,102,0.35); border: 2px solid #00ff66;
+            box-shadow: 0 0 15px #00ff66;
+            animation: btsBlink 1.2s ease-in-out infinite;
+        }
+        @keyframes btsBlink {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.6); opacity: 0.5; }
+        }
+        .target-marker-wrapper { background: none; border: none; }
+        .target-marker {
+            width: 18px; height: 18px; border-radius: 50%;
+            background: rgba(255,51,51,0.4); border: 2px solid #ff3333;
+            box-shadow: 0 0 15px #ff3333;
+            animation: btsBlink 1.4s ease-in-out infinite;
+        }
+
+        /* ============== ENGAGE HUD ============== */
+        .engage-map-wrapper { flex: 1; position: relative; overflow: hidden; }
+        .engage-hud { position: absolute; inset: 0; pointer-events: none; z-index: 500; }
+        .engage-hud .hud-reticle {
+            position: absolute; top: 50%; left: 50%; width: 180px; height: 180px;
+            transform: translate(-50%, -50%);
+        }
+        .engage-hud .hud-reticle svg { width: 100%; height: 100%; }
+        .hud-target-box {
+            position: absolute; top: 50%; left: 50%;
+            width: 100px; height: 100px;
+            transform: translate(-50%, -50%);
+            border: 2px dashed var(--warn);
+            animation: targetPulse 1.4s ease-in-out infinite;
+        }
+        .hud-target-box.locked { border-color: var(--crit); border-style: solid; animation: lockedPulse 0.6s infinite; }
+        @keyframes targetPulse {
+            0%, 100% { transform: translate(-50%, -50%) scale(1); opacity: 0.7; }
+            50% { transform: translate(-50%, -50%) scale(1.15); opacity: 1; }
+        }
+        @keyframes lockedPulse {
+            0%, 100% { box-shadow: 0 0 10px rgba(255,51,51,0.5); }
+            50% { box-shadow: 0 0 30px rgba(255,51,51,0.9); }
+        }
+        .hud-info-tl, .hud-info-tr, .hud-info-bl, .hud-info-br {
+            position: absolute; color: var(--primary); font-size: 12px;
+            text-shadow: 0 0 5px var(--primary); background: rgba(0,0,0,0.55);
+            padding: 4px 10px; border-radius: 3px;
+        }
+        .hud-info-tl { top: 15px; left: 15px; }
+        .hud-info-tr { top: 15px; right: 15px; }
+        .hud-info-bl { bottom: 100px; left: 15px; }
+        .hud-info-br { bottom: 100px; right: 15px; text-align: right; }
+        .hud-status {
+            position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            margin-top: 120px; font-family: var(--font); font-size: 20px;
+            letter-spacing: 4px; color: var(--primary); text-shadow: 0 0 10px var(--primary);
+            opacity: 0.85;
+        }
+        .hud-status.locked { color: var(--crit); text-shadow: 0 0 15px var(--crit); }
+        .hud-status.firing { color: var(--warn); text-shadow: 0 0 15px var(--warn); }
+        .hud-controls {
+            position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+            display: flex; gap: 16px; pointer-events: auto;
+        }
+        .hud-btn {
+            padding: 14px 32px; font-family: var(--font); font-size: 14px;
+            font-weight: bold; letter-spacing: 3px; cursor: pointer;
+            background: rgba(0,255,204,0.15); border: 2px solid var(--primary);
+            color: var(--primary); border-radius: 5px; transition: 0.15s;
+        }
+        .hud-btn:hover { background: rgba(0,255,204,0.3); }
+        .hud-btn.fire { border-color: var(--crit); color: var(--crit); background: rgba(255,51,51,0.15); }
+        .hud-btn.fire:hover { background: rgba(255,51,51,0.3); }
+        .hud-btn.fire:disabled { opacity: 0.35; cursor: not-allowed; }
+        .hud-btn.locked { background: var(--crit); color: #fff; box-shadow: 0 0 20px var(--crit); }
+
+        .explosion-ring {
+            position: absolute; top: 50%; left: 50%;
+            width: 40px; height: 40px; transform: translate(-50%, -50%);
+            border: 3px solid var(--warn); border-radius: 50%;
+            animation: explosionAnim 1.2s ease-out forwards;
+            pointer-events: none;
+        }
+        @keyframes explosionAnim {
+            0% { width: 40px; height: 40px; opacity: 1; border-color: var(--warn); }
+            100% { width: 500px; height: 500px; opacity: 0; border-color: var(--crit); }
+        }
+
+        /* ============== EXISTING ============== */
+        .center-panel { grid-column: 2; grid-row: 2; padding: 0; overflow: hidden; display: flex; flex-direction: column;}
+        .view-toggles { position: absolute; top: 10px; right: 10px; z-index: 20; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; max-width: 350px;}
+        .btn-toggle { background: rgba(0, 0, 0, 0.7); border: 1px solid var(--primary); color: var(--primary); padding: 5px 10px; font-family: var(--font); font-size: 10px; cursor: pointer; text-transform: uppercase; transition: all 0.2s; text-decoration: none; display: inline-block;}
+        .btn-toggle.active { background: var(--primary); color: var(--bg); }
+        .btn-scan { border-color: var(--warn); color: var(--warn); }
+        .btn-scan.scanning { background: var(--warn); color: var(--bg); animation: pulseScan 1s infinite; }
+        .btn-beep { border-color: #ffaa00; color: #ffaa00; }
+        .btn-rec { border-color: var(--crit); color: var(--crit); }
+        .btn-rec.active { background: var(--crit); color: #fff; animation: pulseRec 1s infinite; }
+        @keyframes pulseRec { 0% { opacity: 1; } 50% { opacity: 0.5; } 100% { opacity: 1; } }
+        @keyframes pulseScan { 0% { opacity: 0.7; } 50% { opacity: 1; } 100% { opacity: 0.7; } }
+        .lock-btn { border-color: var(--warn); color: var(--warn); }
+        .lock-btn.locked { background: var(--warn); color: var(--bg); box-shadow: 0 0 10px var(--warn); }
+        .fire-btn { border-color: var(--crit); color: var(--crit); font-weight: bold; }
+        .fire-btn.firing { background: var(--crit); color: #fff; box-shadow: 0 0 20px var(--crit); }
+
+        .radar-view { position: absolute; width: 100%; height: 100%; background: radial-gradient(circle, #0a1520 0%, #050a0f 100%); background-image: linear-gradient(var(--secondary) 1px, transparent 1px), linear-gradient(90deg, var(--secondary) 1px, transparent 1px); background-size: 40px 40px; transition: opacity 0.3s; }
+        .radar-sweep { position: absolute; top: 50%; left: 50%; width: 200%; height: 200%; background: conic-gradient(from 0deg, transparent 0deg, transparent 320deg, rgba(0, 255, 204, 0.15) 360deg); transform-origin: 0 0; transform: translate(-50%, -50%); animation: sweep 4s linear infinite; border-radius: 50%; }
+        @keyframes sweep { to { transform: translate(-50%, -50%) rotate(360deg); } }
+
+        /* BLIP STYLES */
+        .target-blip { position: absolute; transform: translate(-50%, -50%); cursor: pointer; animation: blipPulse 2s infinite alternate; }
+        .target-blip:hover { z-index: 100; }
+        @keyframes blipPulse { 0% { opacity: 0.5; } 100% { opacity: 1; } }
+        .wifi-blip { width: 8px; height: 8px; background: var(--warn); border-radius: 50%; box-shadow: 0 0 10px var(--warn); }
+        .wifi-blip:hover { transform: translate(-50%, -50%) scale(1.5); }
+        .bts-blip { width: 10px; height: 10px; background: var(--green); border-radius: 2px; box-shadow: 0 0 10px var(--green); }
+        .bts-blip:hover { transform: translate(-50%, -50%) scale(1.5); }
+        .aircraft-blip { width: 12px; height: 12px; background: var(--crit); border-radius: 50% 0 50% 50%; transform: translate(-50%, -50%) rotate(-45deg); box-shadow: 0 0 12px var(--crit); }
+        .aircraft-blip:hover { transform: translate(-50%, -50%) rotate(-45deg) scale(1.5); }
+        .satellite-blip { width: 12px; height: 12px; background: var(--cyan); border-radius: 2px; transform: translate(-50%, -50%) rotate(45deg); box-shadow: 0 0 12px var(--cyan); }
+        .satellite-blip:hover { transform: translate(-50%, -50%) rotate(45deg) scale(1.5); }
+        .blip-label { position: absolute; font-size: 9px; color: var(--warn); white-space: nowrap; top: 12px; left: 10px; pointer-events: none; text-shadow: 1px 1px 2px #000; }
+        .bts-blip .blip-label { color: var(--green); }
+        .aircraft-blip .blip-label { color: var(--crit); transform: rotate(45deg); }
+        .satellite-blip .blip-label { color: var(--cyan); transform: rotate(-45deg); }
+
+        /* ============== TARGET INFO PANEL ============== */
+        .target-info-panel { position: absolute; bottom: 20px; left: 20px; width: 320px; background: rgba(5, 10, 15, 0.96); border: 1px solid var(--warn); padding: 12px; z-index: 50; display: none; box-shadow: 0 0 25px rgba(255, 170, 0, 0.25); max-height: 70vh; overflow-y: auto;}
+        .target-info-panel.active { display: block; }
+        .target-info-panel h3 { color: var(--warn); font-size: 12px; margin-bottom: 8px; border-bottom: 1px dashed var(--warn); padding-bottom: 4px; display: flex; justify-content: space-between;}
+        .target-info-panel h3 span { cursor: pointer; color: var(--crit); }
+        .target-info-panel .info-row { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; color: #fff; gap: 8px;}
+        .target-info-panel .info-row span:first-child { color: var(--text-muted); flex-shrink: 0; }
+        .target-info-panel .info-row span:last-child { text-align: right; word-break: break-word; }
+        .target-info-panel .action-buttons {
+            display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap;
+        }
+        .target-info-panel .action-btn {
+            flex: 1; min-width: 120px; padding: 8px 12px;
+            font-family: var(--font); font-size: 11px; font-weight: bold;
+            cursor: pointer; border-radius: 4px; transition: all 0.2s;
+            letter-spacing: 1px; text-transform: uppercase;
+        }
+        .action-btn.show-map { background: rgba(0,204,255,0.15); border: 1px solid var(--cyan); color: var(--cyan); }
+        .action-btn.show-map:hover { background: rgba(0,204,255,0.3); }
+        .action-btn.engage { background: rgba(255,51,51,0.2); border: 1px solid var(--crit); color: var(--crit); }
+        .action-btn.engage:hover { background: rgba(255,51,51,0.35); }
+        .type-badge {
+            display: inline-block; padding: 2px 8px; font-size: 9px;
+            border-radius: 10px; letter-spacing: 1px; margin-bottom: 6px;
+        }
+        .type-badge.wifi { background: rgba(255,170,0,0.2); color: var(--warn); border: 1px solid var(--warn); }
+        .type-badge.bts { background: rgba(0,255,102,0.2); color: var(--green); border: 1px solid var(--green); }
+        .type-badge.aircraft { background: rgba(255,51,51,0.2); color: var(--crit); border: 1px solid var(--crit); }
+        .type-badge.satellite { background: rgba(0,204,255,0.2); color: var(--cyan); border: 1px solid var(--cyan); }
+
+        .camera-view { position: absolute; width: 100%; height: 100%; background: #000; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 10; overflow: hidden; cursor: crosshair; }
+        .camera-view.active { opacity: 1; pointer-events: auto; }
+        .camera-feed { width: 100%; height: 100%; object-fit: cover; filter: grayscale(100%) sepia(100%) hue-rotate(70deg) contrast(150%) brightness(1.2); pointer-events: none; }
+        .camera-hud { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 11; border: 20px solid rgba(0,0,0,0.4); }
+        .dynamic-reticle { position: absolute; width: 60px; height: 60px; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none; transition: top 0.1s ease-out, left 0.1s ease-out, border-color 0.2s; }
+        .dynamic-reticle::before, .dynamic-reticle::after { content: ''; position: absolute; width: 15px; height: 15px; border: 2px solid var(--crit); transition: border-color 0.2s; }
+        .dynamic-reticle::before { top: 0; left: 0; border-right: none; border-bottom: none; }
+        .dynamic-reticle::after { bottom: 0; right: 0; border-left: none; border-top: none; }
+        .reticle-center { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; background: var(--crit); transform: translate(-50%, -50%); border-radius: 50%; transition: background 0.2s; }
+        .dynamic-reticle.locked::before, .dynamic-reticle.locked::after { border-color: var(--warn); }
+        .dynamic-reticle.locked .reticle-center { background: var(--warn); box-shadow: 0 0 10px var(--warn); }
+        #flashOverlay { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; background: #fff; opacity: 0; pointer-events: none; z-index: 9999; transition: opacity 0.05s ease-out; }
+        .hud-text { position: absolute; color: var(--primary); font-size: 12px; text-shadow: 1px 1px 2px #000; }
+        .hud-tl { top: 20px; left: 20px; } .hud-tr { top: 20px; right: 20px; color: var(--crit); font-weight: bold; }
+        .hud-bl { bottom: 20px; left: 20px; } .hud-br { bottom: 20px; right: 20px; text-align: right; }
+        .aim-data { font-size: 14px; color: var(--warn); line-height: 1.4; margin-bottom: 5px; }
+
+        .bottom-panel { grid-column: span 3; grid-row: 3; }
+        .log-container { overflow-y: auto; font-size: 12px; line-height: 1.5; }
+        .log-container::-webkit-scrollbar { width: 5px; }
+        .log-container::-webkit-scrollbar-thumb { background: var(--secondary); }
+        .log-entry { display: flex; gap: 10px; }
+        .log-time { color: var(--text-muted); } .log-sys { color: var(--warn); } .log-crit { color: var(--crit); } .log-info { color: var(--primary); }
+
+        @media (max-width: 1024px) {
+            body { grid-template-columns: 1fr; grid-template-rows: 50px auto auto auto 200px; height: auto; overflow: auto; }
+            header, .left-panel, .center-panel, .right-panel, .bottom-panel { grid-column: 1; }
+            header { grid-row: 1; } .left-panel { grid-row: 2; height: 450px; }
+            .center-panel { grid-row: 3; height: 450px; } .right-panel { grid-row: 4; height: 450px; }
+            .bottom-panel { grid-row: 5; height: 200px; }
+            .header-data { gap: 8px; font-size: 10px; }
+            .logo { font-size: 14px; letter-spacing: 2px; }
+            .srv-badge { padding: 4px 8px; font-size: 10px; }
+            #termuxMonitor { width: calc(100vw - 20px); left: 10px; right: 10px; height: 160px; }
+            #serverInfoBanner { top: 100px; font-size: 10px; padding: 6px 12px; }
+            .map-modal-content { height: 95vh; max-width: 100%; }
+            .hud-info-tl, .hud-info-tr, .hud-info-bl, .hud-info-br { font-size: 10px; padding: 3px 6px; }
+            .hud-btn { padding: 10px 20px; font-size: 12px; }
+            .engage-hud .hud-reticle { width: 120px; height: 120px; }
+            .hud-target-box { width: 70px; height: 70px; }
+            .target-info-panel { width: 290px; bottom: 10px; left: 10px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="flashOverlay"></div>
+    <div id="serverInfoBanner">
+        <b>⚠ NO SOURCE ACTIVE</b> — Ketuk <b>INIT REAL SCAN</b> untuk mode online atau mulai Termux untuk WiFi lokal.
+    </div>
+
+    <header>
+        <div style="display: flex; align-items: center;">
+            <div class="logo">DCS <span>//</span> COMMAND</div>
+            <a href="index.html" style="background: rgba(0,0,0,0.5); border: 1px solid var(--primary); color: var(--primary); padding: 6px 12px; font-family: var(--font); font-size: 11px; text-decoration: none; text-transform: uppercase; margin-left: 15px; border-radius: 4px;">◈ LOGOS GRAPHOS</a>
+        </div>
+        <div class="header-data">
+            <div>AO: <span id="aoDisplay" style="color:#fff">WAITING GPS...</span></div>
+            <div class="srv-badge offline" id="serverStatusBtn" onclick="handleServerClick()">
+                <span class="srv-dot"></span>
+                <span id="serverStatusText">OFFLINE</span>
+            </div>
+            <div id="clock" style="color:#fff;">00:00:00 ZULU</div>
+        </div>
+    </header>
+
+    <div class="panel left-panel">
+        <h2>HALE // RQ-4A <span style="color:var(--text-muted)">[ALPHA-1]</span></h2>
+        <div class="sub-h2">FLIGHT TELEMETRY</div>
+        <div class="data-row"><span>ALTITUDE</span> <span class="data-val" id="hale-alt">62,400 FT</span></div>
+        <div class="data-row"><span>TAS</span> <span class="data-val" id="hale-tas">310 KT</span></div>
+        <div class="data-row"><span>GS</span> <span class="data-val" id="hale-gs">295 KT</span></div>
+        <div class="data-row"><span>PITCH / ROLL</span> <span class="data-val">+1.2° / -0.5°</span></div>
+        <div class="sub-h2">NAVIGATION & POSITION</div>
+        <div class="data-row"><span>LAT / LON</span> <span class="data-val" style="color:var(--primary); font-size:11px;" id="userLatLon">--</span></div>
+        <div class="data-row"><span>GPS LOCK</span> <span class="data-val" style="color:var(--primary)">12 SATS</span></div>
+        <div class="sub-h2">ISR SENSORS & FUEL</div>
+        <div class="data-row"><span>FUEL / ENERGY</span> <span class="data-val" id="hale-fuel">74.2%</span></div>
+        <div class="bar-container"><div class="bar-fill" id="hale-fuel-bar" style="width:74%; background:var(--warn)"></div></div>
+        <div class="grid-2">
+            <div class="sensor-box" style="color:var(--primary)">EO/IR: ACTIVE</div>
+            <div class="sensor-box" style="color:var(--primary)">SAR: SCAN</div>
+        </div>
+        <div class="sub-h2" style="margin-top: 15px; color: var(--primary);">TARGET SUMMARY</div>
+        <div id="wifi-list" style="font-size: 11px; max-height: 150px; overflow-y: auto;">
+           <div style="color: var(--text-muted); font-style: italic;">Menunggu data...</div>
+        </div>
+    </div>
+
+    <div class="panel center-panel">
+        <div class="view-toggles">
+            <button class="btn-toggle active" id="btnRadar">RADAR</button>
+            <button class="btn-toggle btn-scan" id="btnScan">INIT REAL SCAN</button>
+            <button class="btn-toggle" id="btnOptics">ACTIVATE OPTICS</button>
+            <button class="btn-toggle btn-beep" id="btnTestBeep">TEST BEEP</button>
+            <button class="btn-toggle" id="btnToggleMonitor" onclick="toggleTermuxMonitor()" style="border-color: #00ff66; color: #00ff66;">▶ TERMUX LOG</button>
+            <button class="btn-toggle btn-rec" id="btnRecord" style="display:none;">● REC</button>
+            <button class="btn-toggle lock-btn" id="btnLock" style="display:none;">LOCK</button>
+            <button class="btn-toggle fire-btn" id="btnFire" style="display:none;">FIRE</button>
+        </div>
+
+        <div class="radar-view" id="radarView">
+            <div class="radar-sweep"></div>
+            <svg style="position:absolute; top:0; left:0; width:100%; height:100%; pointer-events:none;">
+                <circle cx="50%" cy="50%" r="25%" stroke="var(--secondary)" stroke-width="1" fill="none"/>
+                <circle cx="50%" cy="50%" r="50%" stroke="var(--secondary)" stroke-width="1" fill="none"/>
+                <circle cx="50%" cy="50%" r="75%" stroke="var(--secondary)" stroke-width="1" fill="none"/>
+                <circle cx="50%" cy="50%" r="4" fill="var(--primary)" />
+            </svg>
+            <div id="targets-container"></div>
+            <div class="target-info-panel" id="targetInfo">
+                <h3><span id="panelTitle">TARGET ACQUIRED</span> <span id="closeTargetInfo" style="cursor:pointer; color:var(--crit);">✕</span></h3>
+                <div id="targetContent"></div>
+            </div>
+        </div>
+
+        <div class="camera-view" id="cameraView">
+            <video id="videoFeed" class="camera-feed" autoplay playsinline muted></video>
+            <div class="camera-hud">
+                <div class="hud-text hud-tl">SENSOR: MOBILE DEVICE<br><span id="lockStatus">MODE: MANUAL AIM</span></div>
+                <div class="hud-text hud-tr blink" id="recIndicator" style="display:none;">● REC <span id="recTime">00:00</span></div>
+                <div class="hud-text hud-bl aim-data">AZ: <span id="aimAz">180.0°</span> | EL: <span id="aimEl">+00.0°</span><br>RNG: <span id="aimRng">0.00</span> NM</div>
+                <div class="hud-text hud-br"><span id="recMemory">MEM: 0.00 MB</span><br>TGT ID: <span id="tgtId" style="color:var(--crit)">SEARCHING...</span></div>
+                <div class="dynamic-reticle" id="reticle"><div class="reticle-center"></div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel right-panel">
+        <h2>UCAV // MQ-9 <span style="color:var(--warn)">[BRAVO-2]</span></h2>
+        <div class="sub-h2">FLIGHT TELEMETRY</div>
+        <div class="data-row"><span>ALTITUDE</span> <span class="data-val" id="combat-alt">24,100 FT</span></div>
+        <div class="data-row"><span>AIRSPEED</span> <span class="data-val" id="combat-spd">240 KT</span></div>
+        <div class="data-row"><span>ENGINE TEMP</span> <span class="data-val" id="combat-temp">742 °C</span></div>
+        <div class="sub-h2">ARMAMENT STATUS</div>
+        <div class="weapon-box" style="margin-bottom:3px;"><span>AGM-114 HELLFIRE</span><span class="data-val" style="color:var(--crit)">x2 ARMED</span></div>
+        <div class="weapon-box" style="margin-bottom:3px;"><span>GBU-12 PAVEWAY</span><span class="data-val" style="color:var(--warn)">x1 READY</span></div>
+        <div class="weapon-box"><span>GUN 30MM</span><span class="data-val" style="color:var(--primary)">1150 RDS</span></div>
+        <div class="sub-h2" style="margin-top: 10px;">SCAN STATUS</div>
+        <div class="data-row"><span>AIRCRAFT</span> <span class="data-val" id="countAircraft" style="color:var(--crit)">0</span></div>
+        <div class="data-row"><span>SATELLITES</span> <span class="data-val" id="countSat" style="color:var(--cyan)">0</span></div>
+        <div class="data-row"><span>BTS TOWERS</span> <span class="data-val" id="countBts" style="color:var(--green)">0</span></div>
+        <div class="data-row"><span>WIFI NETWORKS</span> <span class="data-val" id="countWifi" style="color:var(--warn)">0</span></div>
+    </div>
+
+    <div class="panel bottom-panel">
+        <h2>SYSTEM EVENT LOG</h2>
+        <div class="log-container" id="log-container">
+            <div class="log-entry"><span class="log-time">[00:00:01]</span> <span class="log-info">DCS Kernel initialized...</span></div>
+        </div>
+    </div>
+
+    <!-- TERMUX MONITOR -->
+    <div id="termuxMonitor" class="hidden">
+        <div class="tm-header">
+            <div class="tm-title">
+                <span class="tm-dot off" id="tmDot"></span>
+                <span>▶ TERMUX SERVER // localhost:8080</span>
+            </div>
+            <div class="tm-controls">
+                <button onclick="clearTermuxLog()">⟲ CLEAR</button>
+                <button onclick="toggleTermuxMonitor(true)">—</button>
+            </div>
+        </div>
+        <div class="tm-body" id="termuxLogBody">
+            <div class="tm-banner">FIDI-SCIE // SERVER TERMUX MONITOR</div>
+        </div>
+    </div>
+
+    <!-- SERVER MODAL -->
+    <div id="serverModal" onclick="if(event.target===this) closeServerModal()">
+        <div class="modal-box">
+            <h3>⚠ NO DATA SOURCE ACTIVE</h3>
+            <p>Radar tidak memiliki sumber data. Ada 2 opsi untuk mengaktifkan:</p>
+            <ol>
+                <li><b>Mode Online (Tanpa Termux):</b> Tekan tombol <b>INIT REAL SCAN</b> di toolbar radar. Sistem akan mengambil data dari satelit (OpenSky, CelesTrak, Overpass).</li>
+                <li><b>Mode Lokal (Dengan Termux):</b> Home screen → ketuk <b>Widget "Start_Radar"</b> atau buka Termux → jalankan:<div class="cmd">cd ~ && python server_gabungan.py</div></li>
+            </ol>
+            <p style="font-size: 10px; color: var(--text-muted);">💡 Mode Online hanya butuh GPS + Internet. Mode Lokal memberi data WiFi presisi tinggi dari HP Anda.</p>
+            <div class="modal-actions">
+                <button class="btn-primary" onclick="closeServerModal(); btnScan.click();">📡 INIT REAL SCAN</button>
+                <button class="btn-ghost" onclick="closeServerModal()">TUTUP</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- BTS MAP MODAL -->
+    <div id="btsMapModal" onclick="if(event.target===this) closeBtsMapModal()">
+        <div class="map-modal-content">
+            <div class="map-modal-header">
+                <span id="btsMapTitle">📍 TARGET LOCATION</span>
+                <button onclick="closeBtsMapModal()">✕ CLOSE</button>
+            </div>
+            <div id="btsMap"></div>
+            <div class="map-modal-footer" id="btsMapFooter"></div>
+        </div>
+    </div>
+
+    <!-- ENGAGE MAP MODAL WITH HUD -->
+    <div id="engageMapModal" onclick="if(event.target===this) closeEngageMapModal()">
+        <div class="map-modal-content">
+            <div class="map-modal-header">
+                <span id="engageMapTitle">⚔ TACTICAL ENGAGEMENT HUD</span>
+                <button onclick="closeEngageMapModal()">✕ CLOSE</button>
+            </div>
+            <div class="engage-map-wrapper">
+                <div id="engageMap"></div>
+                <div class="engage-hud">
+                    <div class="hud-reticle">
+                        <svg viewBox="0 0 100 100">
+                            <circle cx="50" cy="50" r="34" fill="none" stroke="#00ffcc" stroke-width="1.2" stroke-dasharray="4 4"/>
+                            <line x1="50" y1="5" x2="50" y2="25" stroke="#00ffcc" stroke-width="2"/>
+                            <line x1="50" y1="75" x2="50" y2="95" stroke="#00ffcc" stroke-width="2"/>
+                            <line x1="5" y1="50" x2="25" y2="50" stroke="#00ffcc" stroke-width="2"/>
+                            <line x1="75" y1="50" x2="95" y2="50" stroke="#00ffcc" stroke-width="2"/>
+                            <circle cx="50" cy="50" r="3" fill="#ffaa00"/>
+                        </svg>
+                    </div>
+                    <div class="hud-target-box" id="hudTargetBox"></div>
+                    <div class="hud-info-tl" id="hudInfoTL">TARGET: --</div>
+                    <div class="hud-info-tr" id="hudInfoTR">--</div>
+                    <div class="hud-info-bl" id="hudInfoBL">RNG: -- / BRG: --</div>
+                    <div class="hud-info-br" id="hudInfoBR">--</div>
+                    <div class="hud-status" id="hudStatus">STANDBY</div>
+                    <div class="hud-controls">
+                        <button id="hudLockBtn" class="hud-btn" onclick="hudLockTarget()">LOCK</button>
+                        <button id="hudFireBtn" class="hud-btn fire" onclick="hudFire()" disabled>FIRE</button>
+                    </div>
+                </div>
+            </div>
+            <div class="map-modal-footer" id="engageMapFooter"></div>
+        </div>
+    </div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/satellite.js@4.1.4/dist/satellite.min.js"></script>
+<script>
+// ==================== GLOBAL STATE ====================
+let userLat = 0, userLon = 0, userAlt = 0;
+let allTargets = { wifi: [], bts: [], aircraft: [], satellite: [] };
+let selectedTarget = null;
+let selectedType = null;
+let btsMapInstance = null;
+let engageMapInstance = null;
+let engageTargetMarker = null;
+let hudLocked = false;
+let hudFiring = false;
+let currentEngageTarget = null;
+
+const CATEGORY_CONFIG = {
+    wifi: { maxDist: 50, unit: 'm', bandStart: 0.05, bandEnd: 0.22, blipClass: 'wifi-blip', color: 'var(--warn)' },
+    bts: { maxDist: 15000, unit: 'm', bandStart: 0.22, bandEnd: 0.45, blipClass: 'bts-blip', color: 'var(--green)' },
+    aircraft: { maxDist: 200000, unit: 'km', bandStart: 0.45, bandEnd: 0.80, blipClass: 'aircraft-blip', color: 'var(--crit)' },
+    satellite: { maxDist: 2000000, unit: 'km', bandStart: 0.80, bandEnd: 0.95, blipClass: 'satellite-blip', color: 'var(--cyan)' }
+};
+
+// ==================== BASIC LOG ====================
+setInterval(() => document.getElementById('clock').textContent = new Date().toISOString().slice(11, 19) + ' ZULU', 1000);
+const logContainer = document.getElementById('log-container');
+function addLog(text, type) {
+    const timeStr = new Date().toISOString().slice(11, 19);
+    const entry = document.createElement('div'); entry.className = 'log-entry';
+    entry.innerHTML = `<span class="log-time">[${timeStr}]</span> <span class="log-${type}">${text}</span>`;
+    logContainer.appendChild(entry); logContainer.scrollTop = logContainer.scrollHeight;
+    if (logContainer.children.length > 50) logContainer.removeChild(logContainer.firstChild);
+}
+function addTermuxLog(msg, type) {
+    const body = document.getElementById('termuxLogBody');
+    if (!body) return;
+    const time = new Date().toISOString().slice(11, 19);
+    const cls = type === 'error' ? 'tm-error' : type === 'warn' ? 'tm-warn' : 'tm-info';
+    const div = document.createElement('div');
+    div.className = 'tm-line';
+    div.innerHTML = `<span class="tm-time">[${time}]</span> <span class="${cls}">${msg}</span>`;
+    body.appendChild(div);
+    body.scrollTop = body.scrollHeight;
+    if (body.children.length > 60) body.removeChild(body.children[1]);
+}
+
+// ==================== AUDIO ====================
+let audioCtx = null;
+document.body.addEventListener('click', () => {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}, { once: true });
+function playBeep() {
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+    osc.type = 'sine'; osc.frequency.setValueAtTime(1000, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.2);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.2);
+}
+let lastAlertBeep = 0;
+function alertBeep(force) {
+    const now = Date.now();
+    if (!force && now - lastAlertBeep < 15000) return;
+    lastAlertBeep = now;
+    if (!audioCtx) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    [0, 0.22].forEach((offset, i) => {
+        const osc = audioCtx.createOscillator(); const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(i === 0 ? 880 : 660, audioCtx.currentTime + offset);
+        gain.gain.setValueAtTime(0.18, audioCtx.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + offset + 0.16);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(audioCtx.currentTime + offset);
+        osc.stop(audioCtx.currentTime + offset + 0.16);
+    });
+}
+document.getElementById('btnTestBeep').addEventListener('click', () => {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    playBeep(); addLog("AUDIO TEST: Beep triggered.", "sys");
+});
+
+// ==================== TELEMETRY ====================
+setInterval(() => {
+    document.getElementById('hale-alt').textContent = Math.floor(62400 + (Math.random() * 200 - 100)).toLocaleString() + ' FT';
+    document.getElementById('hale-tas').textContent = Math.floor(310 + (Math.random() * 10 - 5)) + ' KT';
+    document.getElementById('combat-alt').textContent = Math.floor(24100 + (Math.random() * 100 - 50)).toLocaleString() + ' FT';
+    document.getElementById('combat-spd').textContent = Math.floor(240 + (Math.random() * 15 - 7.5)) + ' KT';
+    document.getElementById('combat-temp').textContent = Math.floor(742 + (Math.random() * 10 - 5)) + ' °C';
+}, 1000);
+
+// ==================== SERVER STATUS (DUAL-MODE) ====================
+let serverIsOnline = false;
+let onlineScanActive = false;
+let onlineScanInProgress = false;
+let lastOnlineScanTime = 0;
+
+const serverStatusBtn = document.getElementById('serverStatusBtn');
+const serverStatusText = document.getElementById('serverStatusText');
+const serverInfoBanner = document.getElementById('serverInfoBanner');
+const tmDot = document.getElementById('tmDot');
+
+function updateModeUI() {
+    serverStatusBtn.classList.remove('offline', 'online-mode', 'scanning-mode', 'both-mode');
+    
+    if (onlineScanInProgress) {
+        serverStatusBtn.classList.add('scanning-mode');
+        serverStatusText.textContent = 'SCANNING...';
+        serverInfoBanner.classList.remove('on');
+        tmDot.classList.add('off');
+        return;
+    }
+    
+    if (serverIsOnline && onlineScanActive) {
+        serverStatusBtn.classList.add('both-mode');
+        serverStatusText.textContent = 'ONLINE + SCAN';
+        serverInfoBanner.classList.remove('on');
+        tmDot.classList.remove('off');
+        return;
+    }
+    
+    if (serverIsOnline) {
+        serverStatusBtn.classList.remove('offline');
+        serverStatusText.textContent = 'SRV ONLINE';
+        serverInfoBanner.classList.remove('on');
+        tmDot.classList.remove('off');
+        return;
+    }
+    
+    if (onlineScanActive) {
+        serverStatusBtn.classList.add('online-mode');
+        serverStatusText.textContent = 'ONLINE MODE';
+        serverInfoBanner.classList.remove('on');
+        tmDot.classList.add('off');
+        return;
+    }
+    
+    serverStatusBtn.classList.add('offline');
+    serverStatusText.textContent = 'OFFLINE';
+    serverInfoBanner.classList.add('on');
+    serverInfoBanner.innerHTML = '<b>⚠ NO SOURCE ACTIVE</b> — Ketuk <b>INIT REAL SCAN</b> untuk mode online atau mulai Termux untuk radar WiFi lokal.';
+    tmDot.classList.add('off');
+}
+
+function setServerStatus(online, reason) {
+    const wasOnline = serverIsOnline;
+    serverIsOnline = online;
+    if (online && !wasOnline) {
+        addTermuxLog(`✓ Server Termux terdeteksi. Sinkronisasi...`, "info");
+        addLog("✓ SERVER TERMUX ONLINE.", "info");
+        playBeep();
+    } else if (!online && wasOnline) {
+        addTermuxLog(`✕ Server Termux unreachable.`, "error");
+        addLog("✕ SERVER TERMUX OFFLINE.", "crit");
+        alertBeep();
+    }
+    updateModeUI();
+}
+
+function handleServerClick() {
+    if (serverIsOnline) { 
+        addLog("Server Termux ONLINE — WiFi radar berjalan normal.", "info"); 
+        return; 
+    }
+    if (onlineScanActive) {
+        addLog(`📡 ONLINE MODE active — Terakhir scan: ${new Date(lastOnlineScanTime).toLocaleTimeString('id-ID')}. Ketuk INIT REAL SCAN untuk refresh.`, "info");
+        playBeep();
+        return;
+    }
+    document.getElementById('serverModal').classList.add('on');
+    alertBeep(true);
+}
+
+function closeServerModal() { document.getElementById('serverModal').classList.remove('on'); }
+
+function toggleTermuxMonitor(forceMinimize) {
+    const m = document.getElementById('termuxMonitor');
+    if (forceMinimize === true) { m.classList.add('minimized'); return; }
+    if (m.classList.contains('hidden')) { m.classList.remove('hidden'); m.classList.remove('minimized'); }
+    else { m.classList.toggle('minimized'); }
+}
+
+function clearTermuxLog() {
+    const body = document.getElementById('termuxLogBody');
+    body.innerHTML = '<div class="tm-banner">FIDI-SCIE // SERVER TERMUX MONITOR</div>';
+    addTermuxLog("Log dibersihkan.", "warn");
+}
+
+// ==================== TERMUX WIFI FETCH ====================
+let knownMacs = new Set();
+let isFirstScan = true;
+
+async function fetchTermuxWifi() {
+    try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3000);
+        const response = await fetch('wifi_targets.json', { signal: controller.signal });
+        clearTimeout(timeoutId);
+        if (response.ok) {
+            const wifiData = await response.json();
+            addTermuxLog(`Android membaca ${wifiData.length} Wi-Fi -> ${wifiData.length} masuk radar.`, "info");
+            setServerStatus(true);
+            
+            allTargets.wifi = wifiData;
+            document.getElementById('countWifi').textContent = wifiData.length;
+            
+            const currentScanMacs = new Set(wifiData.map(n => n.bssid));
+            if (!isFirstScan) {
+                let hasNew = false;
+                for (let mac of currentScanMacs) { if (!knownMacs.has(mac)) hasNew = true; }
+                if (hasNew) playBeep();
+            }
+            knownMacs = currentScanMacs; isFirstScan = false;
+            
+            renderTargetList();
+            renderBlipsByCategory('wifi');
+        } else { throw new Error("HTTP " + response.status); }
+    } catch (error) {
+        setServerStatus(false, error.message);
+        const listContainer = document.getElementById('wifi-list');
+        if (listContainer && listContainer.children.length === 0) {
+            listContainer.innerHTML = '<div style="color: var(--crit); font-style: italic;">⚠ NO SOURCE — Ketuk INIT REAL SCAN</div>';
+        }
+    }
+}
+setInterval(fetchTermuxWifi, 3000);
+fetchTermuxWifi();
+
+// ==================== RENDER TARGET LIST ====================
+function renderTargetList() {
+    const listContainer = document.getElementById('wifi-list');
+    listContainer.innerHTML = '';
+    const all = [
+        ...allTargets.aircraft.map(a => ({ ...a, _type: 'aircraft', _icon: '✈', _color: 'var(--crit)' })),
+        ...allTargets.satellite.map(s => ({ ...s, _type: 'satellite', _icon: '◆', _color: 'var(--cyan)' })),
+        ...allTargets.bts.map(b => ({ ...b, _type: 'bts', _icon: '▣', _color: 'var(--green)' })),
+        ...allTargets.wifi.map(w => ({ ...w, _type: 'wifi', _icon: '●', _color: 'var(--warn)' }))
+    ].sort((a, b) => (a.distance || a.dist || 0) - (b.distance || b.dist || 0));
+    
+    if (all.length === 0) {
+        listContainer.innerHTML = '<div style="color: var(--text-muted); font-style: italic;">Belum ada target. Tekan INIT REAL SCAN.</div>';
+        return;
+    }
+    
+    all.slice(0, 20).forEach((item) => {
+        const div = document.createElement('div');
+        div.className = 'data-row';
+        const dist = item.distance || item.dist || 0;
+        const name = item.name || item.callsign || item.ssid || 'UNKNOWN';
+        const distStr = dist > 1000 ? (dist/1000).toFixed(1) + 'km' : dist.toFixed(0) + 'm';
+        div.innerHTML = `<span style="color:${item._color}">${item._icon} ${name.substring(0, 12)}</span> <span style="color:var(--warn); font-weight:bold;">${distStr}</span>`;
+        div.style.cursor = 'pointer';
+        div.addEventListener('click', () => openTargetDetail(item, item._type));
+        listContainer.appendChild(div);
+    });
+}
+
+// ==================== RENDER BLIPS ====================
+function renderBlipsByCategory(type) {
+    document.querySelectorAll('.' + CATEGORY_CONFIG[type].blipClass).forEach(b => b.remove());
+    const targets = allTargets[type] || [];
+    const cfg = CATEGORY_CONFIG[type];
+    const radarView = document.getElementById('radarView');
+    const rect = radarView.getBoundingClientRect();
+    const centerX = rect.width / 2;
+    const centerY = rect.height / 2;
+    const maxRadiusPx = Math.min(centerX, centerY) * 0.9;
+    
+    targets.forEach((t, idx) => {
+        const dist = t.distance || t.dist || t.jarak || 0;
+        const distNorm = Math.min(1, dist / cfg.maxDist);
+        const bandRadius = (cfg.bandStart + distNorm * (cfg.bandEnd - cfg.bandStart)) * maxRadiusPx;
+        const bearing = t.bearing || t.brg || t.sudut || (Math.random() * 360);
+        const angleRad = bearing * Math.PI / 180;
+        const x = centerX + bandRadius * Math.sin(angleRad);
+        const y = centerY - bandRadius * Math.cos(angleRad);
+        
+        const blip = document.createElement('div');
+        blip.className = 'target-blip ' + cfg.blipClass;
+        blip.style.left = x + 'px';
+        blip.style.top = y + 'px';
+        
+        const label = document.createElement('div');
+        label.className = 'blip-label';
+        label.textContent = (t.name || t.callsign || t.ssid || 'ID-' + idx).substring(0, 12);
+        blip.appendChild(label);
+        
+        blip.addEventListener('click', (e) => {
+            e.stopPropagation();
+            openTargetDetail(t, type);
+        });
+        document.getElementById('targets-container').appendChild(blip);
+    });
+}
+
+// ==================== OPEN TARGET DETAIL ====================
+function openTargetDetail(target, type) {
+    selectedTarget = target;
+    selectedType = type;
+    const panel = document.getElementById('targetInfo');
+    const content = document.getElementById('targetContent');
+    const title = document.getElementById('panelTitle');
+    
+    let html = '';
+    let titleText = 'TARGET ACQUIRED';
+    
+    if (type === 'wifi') {
+        titleText = 'WIFI ROUTER ACQUIRED';
+        html = `
+            <span class="type-badge wifi">📶 WIFI NETWORK</span>
+            <div class="info-row"><span>IDENT / SSID</span><span>${target.ssid || 'Hidden'}</span></div>
+            <div class="info-row"><span>MAC ADDRESS</span><span>${target.bssid || '--'}</span></div>
+            <div class="info-row"><span>DISTANCE</span><span style="color:var(--warn)">${(target.jarak || 0).toFixed(1)} m</span></div>
+            <div class="info-row"><span>RSSI</span><span>${target.rssi || '--'} dBm</span></div>
+            <div class="info-row"><span>BEARING</span><span>${target.sudut || 0}° (est)</span></div>
+        `;
+    } else if (type === 'bts') {
+        titleText = 'BTS TOWER ACQUIRED';
+        html = `
+            <span class="type-badge bts">📡 CELL TOWER / BTS</span>
+            <div class="info-row"><span>NAME</span><span>${target.name || 'Unnamed BTS'}</span></div>
+            <div class="info-row"><span>OPERATOR</span><span>${target.operator || 'Unknown'}</span></div>
+            <div class="info-row"><span>TECHNOLOGY</span><span>${target.technology || 'GSM/LTE'}</span></div>
+            <div class="info-row"><span>LATITUDE</span><span>${(target.lat || 0).toFixed(5)}</span></div>
+            <div class="info-row"><span>LONGITUDE</span><span>${(target.lon || 0).toFixed(5)}</span></div>
+            <div class="info-row"><span>DISTANCE</span><span style="color:var(--warn)">${(target.distance || 0).toFixed(0)} m</span></div>
+            <div class="info-row"><span>BEARING</span><span>${(target.bearing || 0).toFixed(1)}°</span></div>
+            ${target.height ? `<div class="info-row"><span>TOWER HEIGHT</span><span>${target.height} m</span></div>` : ''}
+        `;
+    } else if (type === 'aircraft') {
+        titleText = 'AIRCRAFT ACQUIRED';
+        html = `
+            <span class="type-badge aircraft">✈ AIRCRAFT (REAL)</span>
+            <div class="info-row"><span>CALLSIGN</span><span>${target.callsign || 'UNKNOWN'}</span></div>
+            <div class="info-row"><span>ICAO24</span><span>${target.icao24 || '--'}</span></div>
+            <div class="info-row"><span>COUNTRY</span><span>${target.origin_country || '--'}</span></div>
+            <div class="info-row"><span>ALTITUDE</span><span>${(target.altitude || 0).toFixed(0)} m</span></div>
+            <div class="info-row"><span>SPEED</span><span>${(target.velocity || 0).toFixed(0)} m/s</span></div>
+            <div class="info-row"><span>HEADING</span><span>${(target.heading || 0).toFixed(0)}°</span></div>
+            <div class="info-row"><span>DISTANCE</span><span style="color:var(--warn)">${((target.distance || 0)/1000).toFixed(2)} km</span></div>
+            <div class="info-row"><span>BEARING</span><span>${(target.bearing || 0).toFixed(1)}°</span></div>
+        `;
+    } else if (type === 'satellite') {
+        titleText = 'SATELLITE ACQUIRED';
+        html = `
+            <span class="type-badge satellite">◆ SATELLITE (REAL)</span>
+            <div class="info-row"><span>NAME</span><span>${target.name || 'SAT'}</span></div>
+            <div class="info-row"><span>LATITUDE</span><span>${(target.lat || 0).toFixed(3)}°</span></div>
+            <div class="info-row"><span>LONGITUDE</span><span>${(target.lon || 0).toFixed(3)}°</span></div>
+            <div class="info-row"><span>ORBIT ALT</span><span>${(target.alt || 0).toFixed(0)} km</span></div>
+            <div class="info-row"><span>ELEVATION</span><span style="color:var(--cyan)">${(target.elevation || 0).toFixed(1)}°</span></div>
+            <div class="info-row"><span>AZIMUTH</span><span>${(target.azimuth || 0).toFixed(1)}°</span></div>
+            <div class="info-row"><span>RANGE</span><span>${((target.distance || 0)/1000).toFixed(0)} km</span></div>
+        `;
+    }
+    
+    html += `
+        <div class="action-buttons">
+            <button class="action-btn show-map" onclick="showTargetOnMap()">📍 SHOW ON MAP</button>
+            <button class="action-btn engage" onclick="openEngageHUD()">⚔ ENGAGE TARGET</button>
+        </div>
+    `;
+    
+    title.textContent = titleText;
+    content.innerHTML = html;
+    panel.classList.add('active');
+    addLog(`TARGET DETAIL: ${titleText} - ${target.name || target.callsign || target.ssid || 'ID'}.`, "info");
+}
+
+document.getElementById('closeTargetInfo').addEventListener('click', () => {
+    document.getElementById('targetInfo').classList.remove('active');
+});
+
+// ==================== INIT REAL SCAN ====================
+const btnScan = document.getElementById('btnScan');
+
+btnScan.addEventListener('click', async () => {
+    if (btnScan.classList.contains('scanning')) return;
+    btnScan.classList.add('scanning');
+    btnScan.textContent = 'SCANNING...';
+    addLog("═══ INIT REAL SCAN ═══", "crit");
+    addTermuxLog("═══ MULTI-DOMAIN REAL SCAN INITIATED ═══", "info");
+    onlineScanInProgress = true;
+    updateModeUI();
+    
+    try {
+        addLog("Requesting GPS position...", "sys");
+        const position = await getUserGPS();
+        userLat = position.coords.latitude;
+        userLon = position.coords.longitude;
+        userAlt = position.coords.altitude || 0;
+        document.getElementById('aoDisplay').textContent = `LAT: ${userLat.toFixed(4)}, LON: ${userLon.toFixed(4)}`;
+        document.getElementById('userLatLon').textContent = `${userLat.toFixed(4)}° N, ${userLon.toFixed(4)}° E`;
+        addLog(`✓ GPS LOCKED: ${userLat.toFixed(4)}, ${userLon.toFixed(4)}`, "info");
+        addTermuxLog(`GPS LOCKED at ${userLat.toFixed(4)}, ${userLon.toFixed(4)}`, "info");
+    } catch (err) {
+        addLog("✗ GPS FAILED: " + err.message, "crit");
+        onlineScanInProgress = false;
+        updateModeUI();
+        btnScan.classList.remove('scanning');
+        btnScan.textContent = 'INIT REAL SCAN';
+        return;
+    }
+    
+    addLog("Launching parallel API scans...", "sys");
+    addTermuxLog("Fetching from OpenSky, CelesTrak, Overpass...", "info");
+    
+    const [aircraft, satellites, bts] = await Promise.allSettled([
+        fetchAircraft(userLat, userLon),
+        fetchSatellites(userLat, userLon, userAlt),
+        fetchBtsTowers(userLat, userLon)
+    ]);
+    
+    const aircraftData = aircraft.status === 'fulfilled' ? aircraft.value : [];
+    const satData = satellites.status === 'fulfilled' ? satellites.value : [];
+    const btsData = bts.status === 'fulfilled' ? bts.value : [];
+    
+    allTargets.aircraft = aircraftData;
+    allTargets.satellite = satData;
+    allTargets.bts = btsData;
+    
+    document.getElementById('countAircraft').textContent = aircraftData.length;
+    document.getElementById('countSat').textContent = satData.length;
+    document.getElementById('countBts').textContent = btsData.length;
+    
+    addLog(`✓ Aircraft: ${aircraftData.length} detected`, "info");
+    addLog(`✓ Satellites: ${satData.length} overhead`, "info");
+    addLog(`✓ BTS Towers: ${btsData.length} identified`, "info");
+    
+    addTermuxLog(`✓ OpenSky: ${aircraftData.length} aircraft`, "info");
+    addTermuxLog(`✓ CelesTrak: ${satData.length} satellites above horizon`, "info");
+    addTermuxLog(`✓ Overpass: ${btsData.length} BTS towers`, "info");
+    
+    renderBlipsByCategory('aircraft');
+    renderBlipsByCategory('satellite');
+    renderBlipsByCategory('bts');
+    renderTargetList();
+    
+    onlineScanInProgress = false;
+    onlineScanActive = true;
+    lastOnlineScanTime = Date.now();
+    updateModeUI();
+    
+    btnScan.classList.remove('scanning');
+    btnScan.textContent = 'INIT REAL SCAN';
+    
+    const totalOnline = aircraftData.length + satData.length + btsData.length;
+    if (serverIsOnline) {
+        addLog(`✓ ONLINE SCAN SELESAI — ${totalOnline} target online + WiFi lokal aktif.`, "info");
+    } else {
+        addLog(`✓ ONLINE SCAN SELESAI — ${totalOnline} target ditemukan. Mode: ONLINE (tanpa Termux).`, "info");
+        addTermuxLog(`✓ Online mode active — Satellite/Aircraft/BTS data available`, "info");
+    }
+    playBeep();
+});
+
+function getUserGPS() {
+    return new Promise((resolve, reject) => {
+        if (!navigator.geolocation) { reject(new Error("Geolocation not supported")); return; }
+        navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 10000 });
+    });
+}
+
+// ==================== FETCH AIRCRAFT ====================
+async function fetchAircraft(lat, lon) {
+    try {
+        const res = await fetch(`https://opensky-network.org/api/states/all?lamin=${lat - 0.5}&lomin=${lon - 0.5}&lamax=${lat + 0.5}&lomax=${lon + 0.5}`);
+        const data = await res.json();
+        const list = [];
+        if (data && data.states) {
+            data.states.slice(0, 30).forEach(state => {
+                const tLat = state[6]; const tLon = state[5];
+                if (!tLat || !tLon) return;
+                const dist = haversine(lat, lon, tLat, tLon);
+                const brg = bearingCalc(lat, lon, tLat, tLon);
+                list.push({
+                    icao24: state[0], callsign: state[1] ? state[1].trim() : 'UNKNOWN',
+                    origin_country: state[2],
+                    lon: tLon, lat: tLat,
+                    altitude: state[13] || state[7] || 0,
+                    velocity: state[9] || 0,
+                    heading: state[10] || 0,
+                    distance: dist, bearing: brg
+                });
+            });
+        }
+        return list.sort((a, b) => a.distance - b.distance);
+    } catch (e) {
+        addLog("Aircraft API failed: " + e.message, "crit");
+        return [];
+    }
+}
+
+// ==================== FETCH SATELLITES ====================
+async function fetchSatellites(lat, lon, alt) {
+    if (typeof satellite === 'undefined') {
+        addLog("satellite.js not loaded — skipping satellite scan", "warn");
+        return [];
+    }
+    try {
+        const urls = [
+            'https://celestrak.org/NORAD/elements/gp.php?GROUP=stations&FORMAT=tle',
+            'https://celestrak.org/NORAD/elements/gp.php?GROUP=gps-ops&FORMAT=tle'
+        ];
+        const satList = [];
+        for (const url of urls) {
+            try {
+                const resp = await fetch(url);
+                if (!resp.ok) continue;
+                const text = await resp.text();
+                const lines = text.split('\n').filter(l => l.trim());
+                for (let i = 0; i < lines.length; i += 3) {
+                    const name = lines[i].trim();
+                    const tle1 = lines[i + 1];
+                    const tle2 = lines[i + 2];
+                    if (!tle1 || !tle2) continue;
+                    try {
+                        const satrec = satellite.twoline2satrec(tle1, tle2);
+                        const now = new Date();
+                        const posVel = satellite.propagate(satrec, now);
+                        if (!posVel || !posVel.position) continue;
+                        const gmst = satellite.gstime(now);
+                        const posGd = satellite.eciToGeodetic(posVel.position, gmst);
+                        const satLat = satellite.degreesLat(posGd.latitude);
+                        const satLon = satellite.degreesLong(posGd.longitude);
+                        const satAlt = posGd.height;
+                        const observerGd = {
+                            latitude: satellite.degreesToRadians(lat),
+                            longitude: satellite.degreesToRadians(lon),
+                            height: (alt || 0) / 1000
+                        };
+                        const posEcf = satellite.eciToEcf(posVel.position, gmst);
+                        const lookAngles = satellite.ecfToLookAngles(observerGd, posEcf);
+                        const elevation = satellite.radiansToDegrees(lookAngles.elevation);
+                        if (elevation > 5) {
+                            satList.push({
+                                name: name, lat: satLat, lon: satLon,
+                                alt: satAlt,
+                                elevation: elevation,
+                                azimuth: satellite.radiansToDegrees(lookAngles.azimuth),
+                                distance: lookAngles.rangeSat * 1000,
+                                bearing: satellite.radiansToDegrees(lookAngles.azimuth)
+                            });
+                        }
+                    } catch (e) { }
+                }
+            } catch (e) { }
+        }
+        return satList.slice(0, 20).sort((a, b) => b.elevation - a.elevation);
+    } catch (e) {
+        addLog("Satellite API failed: " + e.message, "crit");
+        return [];
+    }
+}
+
+// ==================== FETCH BTS ====================
+async function fetchBtsTowers(lat, lon) {
+    try {
+        const radius = 15000;
+        const query = `[out:json][timeout:25];
+(
+  node["man_made"="mast"](around:${radius},${lat},${lon});
+  node["tower:type"="communication"](around:${radius},${lat},${lon});
+  node["man_made"="tower"]["tower:type"="communication"](around:${radius},${lat},${lon});
+  node["telecom"~"mobile"](around:${radius},${lat},${lon});
+);
+out body;`;
+        const url = 'https://overpass-api.de/api/interpreter?data=' + encodeURIComponent(query);
+        const resp = await fetch(url);
+        if (!resp.ok) throw new Error("Overpass HTTP " + resp.status);
+        const data = await resp.json();
+        const list = [];
+        (data.elements || []).forEach(el => {
+            if (!el.lat || !el.lon) return;
+            const tags = el.tags || {};
+            const name = tags.name || tags['operator'] || tags['telecom:operator'] || `BTS-${el.id}`;
+            const operator = tags.operator || tags['telecom:operator'] || 'Unknown';
+            const tech = tags['telecom:technology'] || tags['tower:type'] || 'GSM/LTE';
+            const dist = haversine(lat, lon, el.lat, el.lon);
+            const brg = bearingCalc(lat, lon, el.lat, el.lon);
+            list.push({
+                id: el.id, name, operator, technology: tech,
+                lat: el.lat, lon: el.lon,
+                height: tags.height ? parseFloat(tags.height) : null,
+                distance: dist, bearing: brg
+            });
+        });
+        if (list.length === 0) {
+            addLog("No OSM BTS found nearby — using simulation", "warn");
+            return generateSimBTS(lat, lon);
+        }
+        return list.slice(0, 30).sort((a, b) => a.distance - b.distance);
+    } catch (e) {
+        addLog("BTS API failed: " + e.message, "crit");
+        return generateSimBTS(lat, lon);
+    }
+}
+
+function generateSimBTS(lat, lon) {
+    const operators = ['Telkomsel', 'Indosat', 'XL Axiata', 'Tri', 'Smartfren'];
+    const techs = ['GSM', 'UMTS', 'LTE', 'LTE-A', '5G NR'];
+    const list = [];
+    for (let i = 0; i < 8; i++) {
+        const bearing = Math.random() * 360;
+        const dist = 500 + Math.random() * 14000;
+        const brgRad = bearing * Math.PI / 180;
+        const dLat = (dist * Math.cos(brgRad)) / 111320;
+        const dLon = (dist * Math.sin(brgRad)) / (111320 * Math.cos(lat * Math.PI / 180));
+        list.push({
+            id: 900000 + i,
+            name: `BTS-SIM-${i+1}`,
+            operator: operators[i % operators.length],
+            technology: techs[i % techs.length],
+            lat: lat + dLat, lon: lon + dLon,
+            height: 15 + Math.random() * 35,
+            distance: dist, bearing: bearing
+        });
+    }
+    return list.sort((a, b) => a.distance - b.distance);
+}
+
+// ==================== HAVERSINE & BEARING ====================
+function haversine(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180) * Math.cos(lat2*Math.PI/180) * Math.sin(dLon/2)**2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+function bearingCalc(lat1, lon1, lat2, lon2) {
+    const y = Math.sin((lon2-lon1)*Math.PI/180) * Math.cos(lat2*Math.PI/180);
+    const x = Math.cos(lat1*Math.PI/180)*Math.sin(lat2*Math.PI/180) - Math.sin(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.cos((lon2-lon1)*Math.PI/180);
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+}
+
+// ==================== BTS MAP MODAL ====================
+function showTargetOnMap() {
+    if (!selectedTarget) return;
+    const t = selectedTarget;
+    const type = selectedType;
+    
+    const modal = document.getElementById('btsMapModal');
+    const title = document.getElementById('btsMapTitle');
+    const footer = document.getElementById('btsMapFooter');
+    
+    let targetLat, targetLon, name, color, iconClass, extraInfo;
+    if (type === 'bts') {
+        targetLat = t.lat; targetLon = t.lon;
+        name = t.name || 'BTS Tower';
+        color = '#00ff66';
+        iconClass = 'bts-blink-marker';
+        extraInfo = `${t.operator || 'Unknown'} • ${t.technology || 'GSM/LTE'}`;
+        title.textContent = `📍 BTS LOCATION — ${name}`;
+    } else if (type === 'aircraft') {
+        targetLat = t.lat; targetLon = t.lon;
+        name = t.callsign || 'Aircraft';
+        color = '#ff3333';
+        iconClass = 'target-marker';
+        extraInfo = `Alt ${(t.altitude || 0).toFixed(0)}m • Spd ${(t.velocity || 0).toFixed(0)}m/s`;
+        title.textContent = `📍 AIRCRAFT POSITION — ${name}`;
+    } else if (type === 'satellite') {
+        targetLat = t.lat; targetLon = t.lon;
+        name = t.name || 'Satellite';
+        color = '#00ccff';
+        iconClass = 'target-marker';
+        extraInfo = `Orbit Alt ${(t.alt || 0).toFixed(0)}km • Elev ${(t.elevation || 0).toFixed(1)}°`;
+        title.textContent = `📍 SATELLITE POSITION — ${name}`;
+    } else {
+        alert('WiFi target tidak memiliki koordinat absolut untuk ditampilkan di peta. Gunakan ENGAGE TARGET untuk tactical view.');
+        return;
+    }
+    
+    modal.classList.add('on');
+    
+    setTimeout(() => {
+        if (!btsMapInstance) {
+            btsMapInstance = L.map('btsMap', { zoomControl: true, attributionControl: false }).setView([targetLat, targetLon], 14);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(btsMapInstance);
+        } else {
+            btsMapInstance.setView([targetLat, targetLon], 14);
+            btsMapInstance.eachLayer(l => { if (l instanceof L.Marker || l instanceof L.Polyline) btsMapInstance.removeLayer(l); });
+        }
+        btsMapInstance.invalidateSize();
+        
+        const userIcon = L.divIcon({
+            html: '<div style="width:14px;height:14px;background:#00ccff;border-radius:50%;border:2px solid #fff;box-shadow:0 0 8px #00ccff;"></div>',
+            iconSize: [14, 14], iconAnchor: [7, 7], className: ''
+        });
+        L.marker([userLat, userLon], { icon: userIcon })
+            .addTo(btsMapInstance)
+            .bindPopup('<b>📍 YOUR POSITION</b><br>Lat: ' + userLat.toFixed(5) + '<br>Lon: ' + userLon.toFixed(5))
+            .openPopup();
+        
+        const targetIcon = L.divIcon({
+            html: `<div class="${iconClass}" style="border-color:${color};background:${color}33;box-shadow:0 0 15px ${color};"></div>`,
+            iconSize: [24, 24], iconAnchor: [12, 12], className: ''
+        });
+        L.marker([targetLat, targetLon], { icon: targetIcon })
+            .addTo(btsMapInstance)
+            .bindPopup(`<b>${name}</b><br>${extraInfo}<br>Lat: ${targetLat.toFixed(5)}<br>Lon: ${targetLon.toFixed(5)}`)
+            .openPopup();
+        
+        L.polyline([[userLat, userLon], [targetLat, targetLon]], {
+            color: color, weight: 2, dashArray: '5, 5', opacity: 0.7
+        }).addTo(btsMapInstance);
+        
+        const bounds = L.latLngBounds([[userLat, userLon], [targetLat, targetLon]]);
+        btsMapInstance.fitBounds(bounds, { padding: [80, 80], maxZoom: 16 });
+    }, 100);
+    
+    footer.innerHTML = `<span><b>${name}</b> — ${extraInfo}</span><span>Target: ${targetLat.toFixed(4)}, ${targetLon.toFixed(4)}</span>`;
+}
+
+function closeBtsMapModal() {
+    document.getElementById('btsMapModal').classList.remove('on');
+}
+
+// ==================== ENGAGE HUD ====================
+function openEngageHUD() {
+    if (!selectedTarget) return;
+    const t = selectedTarget;
+    const type = selectedType;
+    currentEngageTarget = t;
+    hudLocked = false;
+    hudFiring = false;
+    
+    let targetLat, targetLon, name, distance, bearing, alt;
+    if (type === 'bts') {
+        targetLat = t.lat; targetLon = t.lon;
+        name = t.name || 'BTS Tower';
+        distance = t.distance; bearing = t.bearing; alt = t.height || 0;
+    } else if (type === 'aircraft') {
+        targetLat = t.lat; targetLon = t.lon;
+        name = t.callsign || 'Aircraft';
+        distance = t.distance; bearing = t.bearing; alt = t.altitude || 0;
+    } else if (type === 'satellite') {
+        targetLat = t.lat; targetLon = t.lon;
+        name = t.name || 'Satellite';
+        distance = t.distance; bearing = t.bearing; alt = t.alt * 1000 || 0;
+    } else {
+        targetLat = userLat + (t.jarak / 111320) * Math.cos((t.sudut || 0) * Math.PI / 180);
+        targetLon = userLon + (t.jarak / (111320 * Math.cos(userLat * Math.PI / 180))) * Math.sin((t.sudut || 0) * Math.PI / 180);
+        name = t.ssid || 'WiFi Target';
+        distance = t.jarak * 1000; bearing = t.sudut || 0; alt = 0;
+    }
+    
+    const modal = document.getElementById('engageMapModal');
+    const title = document.getElementById('engageMapTitle');
+    const footer = document.getElementById('engageMapFooter');
+    
+    title.textContent = `⚔ TACTICAL ENGAGEMENT — ${name}`;
+    footer.innerHTML = `<span><b>${name}</b> — Range ${(distance/1000).toFixed(2)}km • Bearing ${(bearing || 0).toFixed(1)}°</span><span>LOCK → FIRE sequence</span>`;
+    
+    document.getElementById('hudInfoTL').textContent = `TARGET: ${name}`;
+    document.getElementById('hudInfoTR').textContent = type.toUpperCase();
+    document.getElementById('hudInfoBL').textContent = `RNG: ${(distance/1000).toFixed(2)}km / BRG: ${(bearing || 0).toFixed(1)}°`;
+    document.getElementById('hudInfoBR').textContent = alt ? `ALT: ${alt.toFixed(0)}m` : 'SURFACE';
+    document.getElementById('hudStatus').textContent = 'STANDBY';
+    document.getElementById('hudStatus').className = 'hud-status';
+    document.getElementById('hudTargetBox').className = 'hud-target-box';
+    document.getElementById('hudLockBtn').className = 'hud-btn';
+    document.getElementById('hudLockBtn').textContent = 'LOCK';
+    document.getElementById('hudFireBtn').disabled = true;
+    document.getElementById('hudFireBtn').className = 'hud-btn fire';
+    
+    modal.classList.add('on');
+    
+    setTimeout(() => {
+        if (!engageMapInstance) {
+            engageMapInstance = L.map('engageMap', { zoomControl: true, attributionControl: false }).setView([targetLat, targetLon], 13);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(engageMapInstance);
+        } else {
+            engageMapInstance.setView([targetLat, targetLon], 13);
+            engageMapInstance.eachLayer(l => { if (l instanceof L.Marker || l instanceof L.Polyline) engageMapInstance.removeLayer(l); });
+        }
+        engageMapInstance.invalidateSize();
+        
+        const userIcon = L.divIcon({
+            html: '<div style="width:14px;height:14px;background:#00ccff;border-radius:50%;border:2px solid #fff;box-shadow:0 0 8px #00ccff;"></div>',
+            iconSize: [14, 14], iconAnchor: [7, 7], className: ''
+        });
+        L.marker([userLat, userLon], { icon: userIcon }).addTo(engageMapInstance);
+        
+        engageTargetMarker = L.marker([targetLat, targetLon], {
+            icon: L.divIcon({
+                html: '<div style="width:10px;height:10px;background:#ff3333;border-radius:50%;box-shadow:0 0 10px #ff3333;"></div>',
+                iconSize: [10, 10], iconAnchor: [5, 5], className: ''
+            })
+        }).addTo(engageMapInstance);
+        
+        L.polyline([[userLat, userLon], [targetLat, targetLon]], {
+            color: '#00ffcc', weight: 2, dashArray: '5, 5', opacity: 0.6
+        }).addTo(engageMapInstance);
+        
+        engageMapInstance.setView([targetLat, targetLon], 14);
+    }, 100);
+    
+    addLog(`⚔ ENGAGEMENT HUD ACTIVE: ${name}`, "crit");
+}
+
+function closeEngageMapModal() {
+    document.getElementById('engageMapModal').classList.remove('on');
+    hudLocked = false;
+    hudFiring = false;
+}
+
+function hudLockTarget() {
+    if (hudFiring) return;
+    hudLocked = !hudLocked;
+    const box = document.getElementById('hudTargetBox');
+    const btn = document.getElementById('hudLockBtn');
+    const status = document.getElementById('hudStatus');
+    const fireBtn = document.getElementById('hudFireBtn');
+    
+    if (hudLocked) {
+        box.classList.add('locked');
+        btn.classList.add('locked');
+        btn.textContent = 'UNLOCK';
+        status.textContent = 'TARGET LOCKED';
+        status.className = 'hud-status locked';
+        fireBtn.disabled = false;
+        playBeep();
+        addLog(`🔒 TARGET LOCKED: ${currentEngageTarget.name || 'TARGET'}`, "crit");
+    } else {
+        box.classList.remove('locked');
+        btn.classList.remove('locked');
+        btn.textContent = 'LOCK';
+        status.textContent = 'STANDBY';
+        status.className = 'hud-status';
+        fireBtn.disabled = true;
+        addLog("🔓 TARGET UNLOCKED.", "sys");
+    }
+}
+
+function hudFire() {
+    if (!hudLocked || hudFiring) return;
+    hudFiring = true;
+    const fireBtn = document.getElementById('hudFireBtn');
+    const status = document.getElementById('hudStatus');
+    fireBtn.disabled = true;
+    status.textContent = 'FIRING...';
+    status.className = 'hud-status firing';
+    
+    const wrapper = document.querySelector('.engage-map-wrapper');
+    const explosion = document.createElement('div');
+    explosion.className = 'explosion-ring';
+    wrapper.appendChild(explosion);
+    
+    playBeep();
+    setTimeout(() => playBeep(), 500);
+    
+    addLog(`🚀 FOX TWO — Missile fired at ${currentEngageTarget.name || 'TARGET'}`, "crit");
+    
+    setTimeout(() => {
+        explosion.remove();
+        status.textContent = 'TARGET DESTROYED';
+        status.className = 'hud-status locked';
+        addLog(`💥 SPLASH — ${currentEngageTarget.name || 'TARGET'} DESTROYED`, "crit");
+        
+        setTimeout(() => {
+            hudFiring = false;
+            hudLocked = false;
+            document.getElementById('hudTargetBox').classList.remove('locked');
+            const btn = document.getElementById('hudLockBtn');
+            btn.classList.remove('locked');
+            btn.textContent = 'LOCK';
+            status.textContent = 'STANDBY';
+            status.className = 'hud-status';
+            fireBtn.disabled = true;
+        }, 3000);
+    }, 1500);
+}
+
+// ==================== OPTICS + REC + LOCK + FIRE ====================
+const btnRadar = document.getElementById('btnRadar');
+const btnOptics = document.getElementById('btnOptics');
+const cameraView = document.getElementById('cameraView');
+const radarView = document.getElementById('radarView');
+let stream = null;
+let mediaRecorder = null;
+let recordedChunks = [];
+let recInterval = null;
+let recSeconds = 0;
+let totalBytes = 0;
+let isLocked = false;
+let torchOn = false;
+let startBeta = 0, startGamma = 0;
+
+btnOptics.addEventListener('click', async () => {
+    const btnRecordEl = document.getElementById('btnRecord');
+    const btnLockEl = document.getElementById('btnLock');
+    const btnFireEl = document.getElementById('btnFire');
+    const btnToggleMonitorEl = document.getElementById('btnToggleMonitor');
+    const btnTestBeepEl = document.getElementById('btnTestBeep');
+
+    if (cameraView.classList.contains('active')) {
+        if (stream) stream.getTracks().forEach(track => track.stop());
+        if (mediaRecorder && mediaRecorder.state === 'recording') {
+            mediaRecorder.stop();
+            if (recInterval) clearInterval(recInterval);
+            btnRecordEl.classList.remove('active');
+            btnRecordEl.textContent = '● REC';
+            document.getElementById('recIndicator').style.display = 'none';
+        }
+        cameraView.classList.remove('active');
+        radarView.style.opacity = '1';
+        btnOptics.textContent = 'ACTIVATE OPTICS';
+        btnOptics.classList.remove('active');
+        btnRadar.classList.add('active');
+        btnRecordEl.style.display = 'none';
+        btnLockEl.style.display = 'none';
+        btnFireEl.style.display = 'none';
+        btnScan.style.display = 'inline-block';
+        btnTestBeepEl.style.display = 'inline-block';
+        btnToggleMonitorEl.style.display = 'inline-block';
+        addLog("OPTICS DISCONNECTED.", "sys");
+    } else {
+        try {
+            addLog("Requesting camera access...", "sys");
+            stream = await navigator.mediaDevices.getUserMedia({ 
+                video: { facingMode: 'environment' }, 
+                audio: false 
+            });
+            document.getElementById('videoFeed').srcObject = stream;
+            radarView.style.opacity = '0';
+            cameraView.classList.add('active');
+            btnOptics.textContent = 'DISCONNECT OPTICS';
+            btnOptics.classList.add('active');
+            btnRadar.classList.remove('active');
+            btnRecordEl.style.display = 'inline-block';
+            btnLockEl.style.display = 'inline-block';
+            btnFireEl.style.display = 'inline-block';
+            btnScan.style.display = 'none';
+            btnTestBeepEl.style.display = 'none';
+            btnToggleMonitorEl.style.display = 'none';
+            addLog("OPTICS ONLINE. Camera feed active.", "crit");
+            playBeep();
+        } catch (error) { 
+            addLog("ERR: CAMERA DENIED.", "crit"); 
+        }
+    }
+});
+btnRadar.addEventListener('click', () => { if (cameraView.classList.contains('active')) btnOptics.click(); });
+
+// REC
+document.getElementById('btnRecord').addEventListener('click', () => {
+    const btnRecordEl = document.getElementById('btnRecord');
+    const recIndicator = document.getElementById('recIndicator');
+    const recTime = document.getElementById('recTime');
+    
+    if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+        if (recInterval) clearInterval(recInterval);
+        btnRecordEl.classList.remove('active');
+        btnRecordEl.textContent = '● REC';
+        recIndicator.style.display = 'none';
+        addLog("REC STOPPED.", "sys");
+    } else {
+        if (!stream) { addLog("ERR: Camera not active.", "crit"); return; }
+        recordedChunks = [];
+        totalBytes = 0;
+        recSeconds = 0;
+        
+        try { mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm' }); }
+        catch (e) {
+            try { mediaRecorder = new MediaRecorder(stream); }
+            catch (e2) { addLog("ERR: MediaRecorder not supported.", "crit"); return; }
+        }
+        
+        mediaRecorder.ondataavailable = (e) => {
+            if (e.data.size > 0) {
+                recordedChunks.push(e.data);
+                totalBytes += e.data.size;
+                const mb = (totalBytes / (1024 * 1024)).toFixed(2);
+                addLog(`REC: ${mb} MB captured`, "info");
+            }
+        };
+        
+        mediaRecorder.onstop = () => {
+            const blob = new Blob(recordedChunks, { type: 'video/webm' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `DCS_ISR_${Date.now()}.webm`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            addLog(`✓ REC SAVED — DCS_ISR_${Date.now()}.webm (${(totalBytes/1024/1024).toFixed(2)} MB)`, "info");
+        };
+        
+        mediaRecorder.start(1000);
+        btnRecordEl.classList.add('active');
+        btnRecordEl.textContent = 'STOP REC';
+        recIndicator.style.display = 'block';
+        addLog("● REC STARTED — Capturing ISR feed...", "crit");
+        playBeep();
+        
+        recInterval = setInterval(() => {
+            recSeconds++;
+            const m = Math.floor(recSeconds / 60).toString().padStart(2, '0');
+            const s = (recSeconds % 60).toString().padStart(2, '0');
+            if (recTime) recTime.textContent = `${m}:${s}`;
+        }, 1000);
+    }
+});
+
+// LOCK
+document.getElementById('btnLock').addEventListener('click', () => {
+    if (!cameraView.classList.contains('active')) return;
+    isLocked = !isLocked;
+    const btnLockEl = document.getElementById('btnLock');
+    const reticle = document.getElementById('reticle');
+    const lockStatus = document.getElementById('lockStatus');
+    
+    if (isLocked) {
+        startBeta = 0; startGamma = 0;
+        if (typeof DeviceOrientationEvent !== 'undefined' && 
+            typeof DeviceOrientationEvent.requestPermission === 'function') {
+            DeviceOrientationEvent.requestPermission().then(p => {
+                if (p === 'granted') window.addEventListener('deviceorientation', handleGyro);
+            }).catch(console.error);
+        } else {
+            window.addEventListener('deviceorientation', handleGyro);
+        }
+        btnLockEl.classList.add('locked');
+        btnLockEl.textContent = 'UNLOCK';
+        if (reticle) reticle.classList.add('locked');
+        if (lockStatus) {
+            lockStatus.textContent = 'MODE: TARGET LOCKED (GYRO)';
+            lockStatus.style.color = 'var(--warn)';
+        }
+        addLog("🔒 TARGET LOCK ENGAGED — Gyro stabilization", "crit");
+        playBeep();
+    } else {
+        window.removeEventListener('deviceorientation', handleGyro);
+        btnLockEl.classList.remove('locked');
+        btnLockEl.textContent = 'LOCK';
+        if (reticle) reticle.classList.remove('locked');
+        if (lockStatus) {
+            lockStatus.textContent = 'MODE: MANUAL AIM';
+            lockStatus.style.color = 'var(--primary)';
+        }
+        addLog("🔓 TARGET UNLOCKED.", "sys");
+    }
+});
+
+function handleGyro(event) {
+    if (!isLocked || event.beta === null || event.gamma === null) return;
+    if (startBeta === 0) { startBeta = event.beta; startGamma = event.gamma; }
+    let deltaBeta = event.beta - startBeta;
+    let deltaGamma = event.gamma - startGamma;
+    const rect = cameraView.getBoundingClientRect();
+    let newX = rect.width / 2 - (deltaGamma * 8);
+    let newY = rect.height / 2 + (deltaBeta * 8);
+    newX = Math.max(30, Math.min(newX, rect.width - 30));
+    newY = Math.max(30, Math.min(newY, rect.height - 30));
+    const reticle = document.getElementById('reticle');
+    if (reticle) {
+        reticle.style.left = newX + 'px';
+        reticle.style.top = newY + 'px';
+    }
+}
+
+// FIRE
+async function toggleTorch(on) {
+    if (!stream) return false;
+    const track = stream.getVideoTracks()[0];
+    try {
+        const caps = track.getCapabilities();
+        if (caps.torch) {
+            await track.applyConstraints({ advanced: [{ torch: on }] });
+            torchOn = on;
+            return true;
+        }
+    } catch (e) {}
+    return false;
+}
+
+document.getElementById('btnFire').addEventListener('click', async () => {
+    if (!cameraView.classList.contains('active') || !stream) return;
+    const btnFireEl = document.getElementById('btnFire');
+    const flash = document.getElementById('flashOverlay');
+    const success = await toggleTorch(true);
+    
+    if (flash) {
+        flash.style.opacity = '0.9';
+        setTimeout(() => { flash.style.opacity = '0'; }, 100);
+    }
+    btnFireEl.classList.add('firing');
+    addLog(success ? "🔥 FIRE — Flash ignition ACTIVE" : "🔥 FIRE — Flash not supported", "crit");
+    playBeep();
+    
+    setTimeout(async () => {
+        await toggleTorch(false);
+        btnFireEl.classList.remove('firing');
+        addLog("✓ WEAPON CYCLE COMPLETE — SAFE", "sys");
+    }, 1500);
+});
+
+// Initial mode UI
+updateModeUI();
+console.log('⚡ DCS Multi-Domain Radar vFinal initialized');
+</script>
+</body>
+</html>
