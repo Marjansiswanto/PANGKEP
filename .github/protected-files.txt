@@ -1,1 +1,5 @@
 
+# Satu file/pola per baris. Baris kosong dan komentar diabaikan.
+README.md
+src/config/production.yml
+assets/logo.png
