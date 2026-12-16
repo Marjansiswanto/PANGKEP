@@ -142,3 +142,4 @@ Monitoring-only. Tidak ada fungsi senjata, fire-control, targeting, atau engagem
 Data SIMULATED harus dilabeli SIMULATED.
 Data REALTIME hanya faktual jika API Key valid dan terhubung ke provider resmi.
 Jangan gunakan app ini untuk keputusan operasional nyata tanpa validasi dari sistem resmi.
+wassalamu'alaikum 
