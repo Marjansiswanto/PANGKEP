@@ -1,1 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
 
+LIST=".github/protected-files.txt"
+[[ -f "$LIST" ]] || exit 0
+
+mapfile -t PROTECTED < <(grep -vE '^\s*(#|$)' "$LIST" || true)
+((${#PROTECTED[@]} == 0)) && exit 0
+
+for f in "${PROTECTED[@]}"; do
+  if git diff --cached --name-status -- "$f" | grep -qE '^[DR]'; then
+    echo "Ditolak: $f dilindungi dan akan dihapus/di-rename." >&2
+    exit 1
+  fi
+done
