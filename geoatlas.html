@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GeoAtlas — Peta Objek Geospasial</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{
+  --bg:#eef2f6;--panel:#ffffff;--panel2:#e6edf4;--line:#c9d6e2;--text:#13253a;--mut:#58708a;
+  --acc:#0b8577;--acc-ink:#ffffff;--acc2:#b86a0a;--danger:#b8321f;--shadow:0 2px 10px #0003;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#0a1420;--panel:#0f1d2f;--panel2:#162840;--line:#25405d;--text:#dbe7f3;--mut:#8aa2bb;
+    --acc:#3cc6b4;--acc-ink:#04201c;--acc2:#f2a541;--danger:#ff8071;--shadow:0 2px 12px #0008}
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:grid;grid-template-columns:410px 1fr;background:var(--bg);color:var(--text);
+  font:14px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+#side{display:flex;flex-direction:column;min-height:0;background:var(--panel);border-right:1px solid var(--line);z-index:900}
+.brand{display:flex;gap:10px;align-items:center;padding:12px 14px 8px}
+.logo{width:30px;height:30px;border-radius:50%;border:2px solid var(--acc);position:relative;flex:none;
+  background:radial-gradient(circle at 50% 50%,var(--acc) 0 3px,transparent 4px),
+  linear-gradient(var(--line),var(--line)) 50% 0/1px 100% no-repeat,linear-gradient(var(--line),var(--line)) 0 50%/100% 1px no-repeat}
+.brand h1{margin:0;font-size:17px;letter-spacing:.2px}
+.brand p{margin:0;color:var(--mut);font-size:12px}
+#tabs{display:flex;border-bottom:1px solid var(--line);padding:0 6px}
+#tabs button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:9px 4px;cursor:pointer;color:var(--mut);font-weight:600}
+#tabs button[aria-selected=true]{color:var(--text);border-bottom-color:var(--acc)}
+.pane{display:none;flex:1;overflow:auto;padding:12px 14px 20px;min-height:0}
+.pane.on{display:block}
+h2{font-size:13px;margin:16px 0 6px;color:var(--mut);font-weight:700}
+h2:first-child{margin-top:0}
+.field{margin-bottom:8px}
+label.l{display:block;font-size:12px;color:var(--mut);margin-bottom:2px}
+input[type=text],input[type=search],input[type=number],select,textarea{width:100%;padding:7px 9px;border:1px solid var(--line);
+  border-radius:5px;background:var(--bg)}
+textarea{resize:vertical;min-height:54px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.row>*{flex:1}
+.row.fit>*{flex:none}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.btn{padding:7px 11px;border:1px solid var(--line);background:var(--panel2);border-radius:5px;cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--acc)}
+.btn.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.btn.warn{border-color:var(--danger);color:var(--danger)}
+.btn.on{background:var(--acc2);color:#fff;border-color:var(--acc2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.box{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:8px 0;background:var(--bg)}
+.chk{display:flex;gap:7px;align-items:center;margin:4px 0}
+.chk input[type=number]{width:84px}
+.seg{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden;margin-bottom:6px}
+.seg label{flex:1;text-align:center;padding:6px 2px;cursor:pointer;font-size:12px;border-right:1px solid var(--line)}
+.seg label:last-child{border-right:0}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg label:has(input:checked){background:var(--acc);color:var(--acc-ink);font-weight:700}
+.seg label:has(input:focus-visible){outline:2px solid var(--acc2);outline-offset:-2px}
+small,.mut{color:var(--mut)}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+ul.list{list-style:none;margin:0;padding:0}
+.res{display:flex;gap:9px;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:4px}
+.res:hover,.res:focus-visible{background:var(--panel2)}
+.res .dot{width:11px;height:11px;border-radius:50%;margin-top:5px;flex:none}
+.res b{display:block}
+.res .meta{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--mut)}
+.res .dist{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--acc);white-space:nowrap}
+.res p{margin:2px 0 0;font-size:12px;color:var(--mut)}
+.empty{padding:16px 4px;color:var(--mut)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.stat{border:1px solid var(--line);border-radius:6px;padding:7px 8px;background:var(--bg)}
+.stat span{display:block;font-size:11px;color:var(--mut)}
+.stat b{font:600 20px/1.2 var(--mono);font-variant-numeric:tabular-nums}
+.stat i{font-style:normal;font-size:11px;color:var(--mut)}
+.stat.big{grid-column:span 3;display:flex;justify-content:space-between;align-items:baseline}
+.stat.big b{font-size:34px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+td,th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mut);font-weight:600;font-size:12px}
+td.r{text-align:right;font-family:var(--mono)}
+.ovl{display:flex;gap:8px;align-items:center;padding:5px 0}
+.ovl input[type=range]{width:90px;margin-left:auto}
+canvas#prof{width:100%;height:170px;border:1px solid var(--line);border-radius:6px;background:var(--bg);display:block;margin-top:8px}
+/* Peta */
+#mapwrap{position:relative;min-height:0}
+#map{position:absolute;inset:0;background:#0b1622}
+#status{position:absolute;left:8px;bottom:8px;z-index:800;background:var(--panel);color:var(--text);border:1px solid var(--line);
+  border-radius:6px;padding:5px 9px;font:12px/1.5 var(--mono);box-shadow:var(--shadow);cursor:copy;max-width:calc(100% - 200px)}
+#status span{color:var(--mut)}
+#toast{position:absolute;top:12px;left:50%;transform:translateX(-50%);z-index:1000;background:var(--panel);border:1px solid var(--acc);
+  border-radius:6px;padding:7px 14px;box-shadow:var(--shadow);display:none;max-width:80%}
+.pin{display:block;width:18px;height:18px;background:var(--c);border:2px solid #fff;border-radius:50% 50% 50% 0;
+  transform:rotate(-45deg);box-shadow:0 1px 4px #0009;margin:2px}
+.gl{color:#ffe08a;font:11px var(--mono);text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap}
+.leaflet-popup-content{margin:10px 12px;font:13px/1.45 "Segoe UI",system-ui,sans-serif}
+.pp b{font-size:14px}
+.pp .btn{padding:3px 8px;font-size:12px;margin:6px 4px 0 0;color:#13253a;background:#e6edf4;border-color:#b5c5d6}
+.pp .btn.warn{color:#b8321f}
+.pp code{font-family:var(--mono);font-size:12px}
+@media (max-width:820px){
+  body{grid-template-columns:1fr;grid-template-rows:1fr 50vh}
+  #side{order:2;border-right:0;border-top:1px solid var(--line)}
+  #status{max-width:calc(100% - 20px);bottom:auto;top:8px}
+  .brand{display:none}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<aside id="side">
+  <header class="brand"><div class="logo" aria-hidden="true"></div>
+    <div><h1>GeoAtlas</h1><p>Mesin pencari objek berbasis lokasi</p></div></header>
+  <nav id="tabs" role="tablist">
+    <button role="tab" data-tab="cari" aria-selected="true">Cari</button>
+    <button role="tab" data-tab="objek" aria-selected="false">Objek</button>
+    <button role="tab" data-tab="lacak" aria-selected="false">Lacak</button>
+    <button role="tab" data-tab="ukur" aria-selected="false">Ukur</button>
+    <button role="tab" data-tab="lapisan" aria-selected="false">Lapisan</button>
+  </nav>
+
+  <!-- CARI -->
+  <section class="pane on" id="pane-cari">
+    <div class="field"><input id="q" type="search" autocomplete="off"
+      placeholder="Nama, deskripsi, kategori:sensor, tag:contoh, atau koordinat"></div>
+    <div class="row">
+      <button class="btn pri" id="btnPlace">Cari tempat di dunia</button>
+      <button class="btn" id="btnClear">Reset</button>
+    </div>
+    <div class="box">
+      <h2>Titik acuan jarak</h2>
+      <div class="seg" role="radiogroup" aria-label="Titik acuan">
+        <label><input type="radio" name="ref" value="center" checked>Pusat peta</label>
+        <label><input type="radio" name="ref" value="me">Lokasi saya</label>
+        <label><input type="radio" name="ref" value="pick">Titik klik</label>
+      </div>
+      <div class="row fit"><button class="btn" id="btnPickRef" data-mode="pick-ref">Pilih titik di peta</button>
+        <small id="refInfo"></small></div>
+      <label class="chk"><input type="checkbox" id="useRadius">Batasi radius <input type="number" id="radius" value="500" min="1"> m</label>
+      <label class="chk"><input type="checkbox" id="useView">Hanya yang terlihat di layar peta</label>
+      <label class="chk"><input type="checkbox" id="showOnly" checked>Tampilkan hanya hasil di peta</label>
+      <label class="chk">Maks. hasil <input type="number" id="limit" value="50" min="1" max="500"></label>
+    </div>
+    <div id="resHead" class="mut"></div>
+    <ul class="list" id="results"></ul>
+    <h2 id="placeHead" style="display:none">Hasil tempat (OpenStreetMap)</h2>
+    <ul class="list" id="places"></ul>
+  </section>
+
+  <!-- OBJEK -->
+  <section class="pane" id="pane-objek">
+    <h2 id="formTitle">Tambah objek</h2>
+    <input type="hidden" id="fId">
+    <div class="field"><label class="l" for="fNama">Nama objek *</label><input id="fNama" type="text" placeholder="Contoh: Panel MCC 3"></div>
+    <div class="field"><label class="l" for="fKat">Kategori</label>
+      <input id="fKat" type="text" list="katList" placeholder="panel_listrik, sensor, bangunan…">
+      <datalist id="katList"></datalist></div>
+    <div class="g2">
+      <div class="field"><label class="l" for="fLat">Latitude</label><input id="fLat" type="text" inputmode="decimal" placeholder="-5.147700"></div>
+      <div class="field"><label class="l" for="fLon">Longitude</label><input id="fLon" type="text" inputmode="decimal" placeholder="119.432700"></div>
+    </div>
+    <div class="g2">
+      <div class="field"><label class="l" for="fAlt">Ketinggian (m, opsional)</label><input id="fAlt" type="number" step="any"></div>
+      <div class="field"><label class="l" for="fAkr">Akurasi posisi (m)</label><input id="fAkr" type="number" step="any" min="0"></div>
+    </div>
+    <div class="row fit" style="margin-bottom:8px">
+      <button class="btn" id="btnPickObj" data-mode="pick-obj">Pilih dari peta</button>
+      <button class="btn" id="btnMeObj">Pakai lokasi saya</button>
+    </div>
+    <div class="field"><label class="l" for="fTag">Tag (pisahkan koma)</label><input id="fTag" type="text" placeholder="gedung A, 20kV"></div>
+    <div class="field"><label class="l" for="fDesk">Deskripsi</label><textarea id="fDesk"></textarea></div>
+    <div class="row"><button class="btn pri" id="btnSave">Simpan objek</button><button class="btn" id="btnCancel">Batal</button></div>
+    <small>Tempel "lat, lon" ke kolom Latitude, nilai akan terpisah otomatis. Penanda di peta bisa digeser.</small>
+
+    <h2>Impor dan ekspor</h2>
+    <div class="row">
+      <button class="btn" id="btnImport">Impor GeoJSON / CSV</button>
+      <button class="btn" id="btnExpGeo">Ekspor GeoJSON</button>
+      <button class="btn" id="btnExpCsv">Ekspor CSV</button>
+    </div>
+    <input type="file" id="fileIn" accept=".geojson,.json,.csv,.txt" hidden>
+    <small>Data disimpan di memori halaman. Ekspor sebelum menutup halaman.</small>
+
+    <h2>Analisis spasial</h2>
+    <div class="row">
+      <button class="btn" id="btnHull">Pusat dan selubung (convex hull)</button>
+      <button class="btn" id="btnNN">Tetangga terdekat</button>
+    </div>
+    <div id="anaOut" class="box num" style="font-size:12px;display:none"></div>
+    <div class="row" style="margin-top:12px"><button class="btn warn" id="btnDelAll">Hapus semua objek</button></div>
+  </section>
+
+  <!-- LACAK -->
+  <section class="pane" id="pane-lacak">
+    <div class="stats">
+      <div class="stat big"><span>Jarak</span><div><b id="tDist">0,00</b> <i>km</i></div></div>
+      <div class="stat"><span>Waktu</span><b id="tTime">00:00</b></div>
+      <div class="stat"><span>Pace rata-rata</span><b id="tPace">–:––</b><i> /km</i></div>
+      <div class="stat"><span>Kecepatan</span><b id="tSpd">0,0</b><i> km/j</i></div>
+      <div class="stat"><span>Naik</span><b id="tGain">0</b><i> m</i></div>
+      <div class="stat"><span>Akurasi GPS</span><b id="tAcc">–</b><i> m</i></div>
+      <div class="stat"><span>Titik</span><b id="tN">0</b></div>
+    </div>
+    <div class="row">
+      <button class="btn pri" id="btnStart">Mulai</button>
+      <button class="btn" id="btnPause" disabled>Jeda</button>
+      <button class="btn warn" id="btnStop" disabled>Selesai</button>
+    </div>
+    <div class="box">
+      <label class="chk"><input type="checkbox" id="follow" checked>Ikuti posisi di peta</label>
+      <label class="chk">Abaikan titik jika akurasi lebih buruk dari <input type="number" id="maxAcc" value="25" min="3"> m</label>
+      <label class="chk"><input type="checkbox" id="sim">Simulasi (tanpa GPS, untuk uji coba di komputer)</label>
+      <div class="row fit"><button class="btn" id="btnLocate">Temukan saya</button></div>
+    </div>
+    <h2>Split per kilometer</h2>
+    <table><tbody id="splits"><tr><td class="mut">Belum ada split.</td></tr></tbody></table>
+    <h2>Riwayat sesi</h2>
+    <ul class="list" id="sessions"><li class="empty">Belum ada sesi tersimpan.</li></ul>
+  </section>
+
+  <!-- UKUR -->
+  <section class="pane" id="pane-ukur">
+    <h2>Alat topografi</h2>
+    <div class="g2">
+      <button class="btn" data-mode="m-dist">Jarak</button>
+      <button class="btn" data-mode="m-area">Luas</button>
+      <button class="btn" data-mode="m-prof">Profil elevasi</button>
+      <button class="btn" data-mode="m-elev">Elevasi dan kemiringan titik</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn" id="mUndo">Urungkan titik</button>
+      <button class="btn" id="mClear">Hapus ukuran</button>
+      <button class="btn pri" id="mProfile">Hitung profil</button>
+    </div>
+    <div class="box" id="mOut"><span class="mut">Pilih alat, lalu klik peta. Jarak memakai rumus Haversine, luas memakai luas bola (spherical excess).</span></div>
+    <canvas id="prof" aria-label="Profil elevasi"></canvas>
+    <div id="profOut" class="box num" style="font-size:12px;display:none"></div>
+    <small>Elevasi dari model medan digital (DEM) sekitar 90 m lewat layanan Open-Meteo, perlu internet. Bukan pengganti survei GNSS/RTK.</small>
+  </section>
+
+  <!-- LAPISAN -->
+  <section class="pane" id="pane-lapisan">
+    <h2>Peta dasar</h2><div id="baseList"></div>
+    <h2>Lapisan tambahan</h2><div id="ovlList"></div>
+  </section>
+</aside>
+
+<main id="mapwrap">
+  <div id="map"></div>
+  <div id="toast" role="status"></div>
+  <div id="status" title="Klik untuk menyalin koordinat">Gerakkan kursor di peta</div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+(()=>{'use strict';
+/* ========== Utilitas ========== */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const R=6371008.8, D2R=Math.PI/180;
+const fmt=(n,d=1)=>Number.isFinite(n)?n.toLocaleString('id-ID',{minimumFractionDigits:d,maximumFractionDigits:d}):'–';
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
+const pad=n=>String(n).padStart(2,'0');
+function toast(m,ms=2600){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',ms)}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+
+/* ========== Geodesi ========== */
+function hav(a,b){const dp=(b.lat-a.lat)*D2R,dl=(b.lon-a.lon)*D2R,p1=a.lat*D2R,p2=b.lat*D2R;
+  const h=Math.sin(dp/2)**2+Math.cos(p1)*Math.cos(p2)*Math.sin(dl/2)**2;return 2*R*Math.atan2(Math.sqrt(h),Math.sqrt(1-h))}
+function bearing(a,b){const p1=a.lat*D2R,p2=b.lat*D2R,dl=(b.lon-a.lon)*D2R;
+  const y=Math.sin(dl)*Math.cos(p2),x=Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl);
+  return (Math.atan2(y,x)/D2R+360)%360}
+function dest(a,dist,brg){const d=dist/R,t=brg*D2R,p1=a.lat*D2R,l1=a.lon*D2R;
+  const p2=Math.asin(Math.sin(p1)*Math.cos(d)+Math.cos(p1)*Math.sin(d)*Math.cos(t));
+  const l2=l1+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(p1),Math.cos(d)-Math.sin(p1)*Math.sin(p2));
+  return {lat:p2/D2R,lon:((l2/D2R+540)%360)-180}}
+function polyArea(p){if(p.length<3)return 0;let s=0;for(let i=0;i<p.length;i++){const a=p[i],b=p[(i+1)%p.length];
+  s+=(b.lon-a.lon)*D2R*(2+Math.sin(a.lat*D2R)+Math.sin(b.lat*D2R))}return Math.abs(s*R*R/2)}
+const COMP=['U','TL','T','TG','S','BD','B','BL'];
+const compass=b=>COMP[Math.round(b/45)%8];
+const fmtDist=m=>m<1000?fmt(m,0)+' m':fmt(m/1000,2)+' km';
+function dms(v,pos,neg){const h=v>=0?pos:neg;v=Math.abs(v);const d=Math.floor(v),m=Math.floor((v-d)*60),s=((v-d)*60-m)*60;
+  return `${d}°${pad(m)}′${s.toFixed(1).padStart(4,'0')}″${h}`}
+function toUTM(lat,lon){
+  const a=6378137,f=1/298.257223563,k0=0.9996,zone=Math.min(60,Math.max(1,Math.floor((lon+180)/6)+1));
+  const lon0=((zone-1)*6-177)*D2R,n=f/(2-f),e=Math.sqrt(f*(2-f));
+  const A=a/(1+n)*(1+n*n/4+n**4/64);
+  const al=[n/2-2*n*n/3+5*n**3/16,13*n*n/48-3*n**3/5,61*n**3/240];
+  const ph=lat*D2R,la=lon*D2R-lon0;
+  const t=Math.sinh(Math.atanh(Math.sin(ph))-e*Math.atanh(e*Math.sin(ph)));
+  const xi=Math.atan2(t,Math.cos(la)),eta=Math.atanh(Math.sin(la)/Math.sqrt(1+t*t));
+  let x=eta,y=xi;for(let j=1;j<=3;j++){x+=al[j-1]*Math.cos(2*j*xi)*Math.sinh(2*j*eta);y+=al[j-1]*Math.sin(2*j*xi)*Math.cosh(2*j*eta)}
+  const band='CDEFGHJKLMNPQRSTUVWXX'[Math.min(20,Math.max(0,Math.floor((lat+80)/8)))];
+  return {zone,band,E:500000+k0*A*x,N:k0*A*y+(lat<0?1e7:0)}}
+const utmStr=(lat,lon)=>{try{const u=toUTM(lat,lon);return `${u.zone}${u.band} ${Math.round(u.E)} mE ${Math.round(u.N)} mN`}catch(e){return '–'}};
+
+/* ========== Indeks spasial (grid) ========== */
+class GridIndex{
+  constructor(c=0.01){this.c=c;this.m=new Map()}
+  add(o){const k=Math.floor(o.lat/this.c)+','+Math.floor(o.lon/this.c);let a=this.m.get(k);if(!a)this.m.set(k,a=[]);a.push(o);o._k=k}
+  remove(o){const a=this.m.get(o._k);if(a){const i=a.indexOf(o);if(i>=0)a.splice(i,1)}}
+  bbox(s,w,n,e){const c=this.c,i0=Math.floor(s/c),i1=Math.floor(n/c),j0=Math.floor(w/c),j1=Math.floor(e/c),out=[];
+    if((i1-i0+1)*(j1-j0+1)>20000){this.m.forEach(a=>out.push(...a));return out.filter(o=>o.lat>=s&&o.lat<=n&&o.lon>=w&&o.lon<=e)}
+    for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const a=this.m.get(i+','+j);if(a)out.push(...a)}
+    return out.filter(o=>o.lat>=s&&o.lat<=n&&o.lon>=w&&o.lon<=e)}
+  radius(ctr,r){const dl=r/R/D2R,dn=dl/Math.max(0.01,Math.cos(ctr.lat*D2R));
+    const c=this.bbox(ctr.lat-dl,ctr.lon-dn,ctr.lat+dl,ctr.lon+dn),out=[];
+    for(const o of c){o.d=hav(ctr,o);if(o.d<=r)out.push(o)}return out.sort((a,b)=>a.d-b.d)}
+  knn(ctr,k,from=null){let r=200;const total=this.size();if(!total)return[];
+    for(;;){const res=this.radius(ctr,r).filter(o=>o!==from);if(res.length>=Math.min(k,total-(from?1:0))||r>2e7)return res.slice(0,k);r*=2}}
+  size(){let n=0;this.m.forEach(a=>n+=a.length);return n}
+}
+
+/* ========== Peta dan lapisan ========== */
+const map=L.map('map',{zoomControl:false,preferCanvas:true,maxZoom:20}).setView([-5.1477,119.4327],13);
+L.control.zoom({position:'topright'}).addTo(map);
+L.control.scale({metric:true,imperial:false,position:'bottomright'}).addTo(map);
+const ESRI='https://server.arcgisonline.com/ArcGIS/rest/services/';
+const BASES={
+  sat:{n:'Citra satelit (Esri World Imagery)',u:ESRI+'World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    o:{maxNativeZoom:19,maxZoom:20,attribution:'Tiles © Esri, Maxar, Earthstar Geographics'}},
+  topo:{n:'Topografi kontur (OpenTopoMap)',u:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    o:{maxNativeZoom:17,maxZoom:20,subdomains:'abc',attribution:'© OpenStreetMap, SRTM, © OpenTopoMap (CC-BY-SA)'}},
+  relief:{n:'Relief berbayang (Esri Shaded Relief)',u:ESRI+'World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}',
+    o:{maxNativeZoom:13,maxZoom:20,attribution:'Tiles © Esri, USGS, NOAA'}},
+  esritopo:{n:'Topografi umum (Esri World Topo)',u:ESRI+'World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
+    o:{maxNativeZoom:19,maxZoom:20,attribution:'Tiles © Esri, HERE, Garmin, OpenStreetMap contributors'}},
+  osm:{n:'Peta jalan (OpenStreetMap)',u:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    o:{maxNativeZoom:19,maxZoom:20,attribution:'© OpenStreetMap contributors'}},
+  dark:{n:'Gelap (CARTO)',u:'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    o:{maxNativeZoom:19,maxZoom:20,subdomains:'abcd',attribution:'© OpenStreetMap, © CARTO'}}
+};
+const OVL={
+  hill:{n:'Bayangan relief (hillshade)',u:ESRI+'Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',op:.5,
+    o:{maxNativeZoom:15,maxZoom:20,zIndex:5,attribution:'Hillshade © Esri'}},
+  trans:{n:'Jalan dan transportasi',u:ESRI+'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',op:.9,
+    o:{maxNativeZoom:19,maxZoom:20,zIndex:6}},
+  label:{n:'Label dan batas wilayah',u:ESRI+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',op:1,
+    o:{maxNativeZoom:19,maxZoom:20,zIndex:7}}
+};
+const baseL={},ovlL={};let curBase=null;
+function setBase(k){if(curBase)map.removeLayer(baseL[curBase]);
+  baseL[k]=baseL[k]||L.tileLayer(BASES[k].u,{...BASES[k].o,zIndex:1});baseL[k].addTo(map);curBase=k}
+setBase('sat');
+function setOvl(k,on){ovlL[k]=ovlL[k]||L.tileLayer(OVL[k].u,{...OVL[k].o,opacity:OVL[k].op});
+  on?ovlL[k].addTo(map):map.removeLayer(ovlL[k])}
+
+// Graticule (garis lintang/bujur)
+const grat=L.layerGroup();
+const STEPS=[.0005,.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20];
+function drawGrat(){if(!map.hasLayer(grat))return;grat.clearLayers();
+  const b=map.getBounds(),w=b.getWest(),e=b.getEast(),s=b.getSouth(),n=b.getNorth();
+  const step=STEPS.find(x=>x>=(e-w)/7)||20,dec=Math.max(0,Math.ceil(-Math.log10(step)));
+  const st={color:'#ffd166',weight:1,opacity:.65,interactive:false};
+  const lab=(lat,lon,t)=>L.marker([lat,lon],{interactive:false,icon:L.divIcon({className:'',html:`<span class="gl">${t}</span>`,iconSize:[0,0]})}).addTo(grat);
+  let cnt=0;
+  for(let x=Math.ceil(w/step)*step;x<=e&&cnt<40;x+=step,cnt++){L.polyline([[s,x],[n,x]],st).addTo(grat);lab(n-(n-s)*.03,x+(e-w)*.004,x.toFixed(dec)+'°')}
+  for(let y=Math.ceil(s/step)*step;y<=n&&cnt<80;y+=step,cnt++){L.polyline([[y,w],[y,e]],st).addTo(grat);lab(y+(n-s)*.012,w+(e-w)*.01,y.toFixed(dec)+'°')}}
+map.on('moveend',drawGrat);
+
+const objLayer=L.layerGroup().addTo(map),trackLayer=L.layerGroup().addTo(map),
+  mLayer=L.layerGroup().addTo(map),anaLayer=L.layerGroup().addTo(map),tmpLayer=L.layerGroup().addTo(map);
+const extra={obj:{n:'Objek saya',l:objLayer,on:true},track:{n:'Jejak lari',l:trackLayer,on:true},
+  grat:{n:'Grid lintang/bujur',l:grat,on:false}};
+
+function buildLayerUI(){
+  $('#baseList').innerHTML=Object.entries(BASES).map(([k,v])=>
+    `<label class="chk"><input type="radio" name="base" value="${k}" ${k===curBase?'checked':''}>${esc(v.n)}</label>`).join('');
+  $$('input[name=base]').forEach(i=>i.onchange=()=>setBase(i.value));
+  const row=(k,n,op,ch)=>`<div class="ovl"><label class="chk" style="margin:0"><input type="checkbox" data-o="${k}" ${ch?'checked':''}>${esc(n)}</label>${op!=null?`<input type="range" min="0.1" max="1" step="0.05" value="${op}" data-op="${k}" aria-label="Opasitas ${esc(n)}">`:''}</div>`;
+  $('#ovlList').innerHTML=Object.entries(OVL).map(([k,v])=>row(k,v.n,v.op,false)).join('')+
+    Object.entries(extra).map(([k,v])=>row(k,v.n,null,v.on)).join('');
+  $$('[data-o]').forEach(i=>i.onchange=()=>{const k=i.dataset.o;
+    if(OVL[k])setOvl(k,i.checked);else{const x=extra[k];i.checked?x.l.addTo(map):map.removeLayer(x.l);if(k==='grat')drawGrat()}});
+  $$('[data-op]').forEach(i=>i.oninput=()=>{const k=i.dataset.op;OVL[k].op=+i.value;ovlL[k]&&ovlL[k].setOpacity(+i.value)});
+}
+buildLayerUI();
+
+/* ========== Status bar ========== */
+let lastMouse=null;
+map.on('mousemove',e=>{const p={lat:e.latlng.lat,lon:e.latlng.lng};lastMouse=p;
+  const res=156543.03392*Math.cos(p.lat*D2R)/2**map.getZoom();
+  $('#status').innerHTML=`${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}<br><span>${dms(p.lat,'LU','LS')} ${dms(p.lon,'BT','BB')}</span><br><span>UTM</span> ${utmStr(p.lat,p.lon)} <span>z${map.getZoom()} · ${fmt(res,2)} m/px</span>`});
+$('#status').onclick=()=>{if(!lastMouse)return;const t=`${lastMouse.lat.toFixed(6)}, ${lastMouse.lon.toFixed(6)}`;
+  (navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Koordinat disalin: '+t),()=>toast('Koordinat: '+t))};
+
+/* ========== Tab dan mode ========== */
+function showTab(n){$$('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===n));
+  $$('.pane').forEach(p=>p.classList.toggle('on',p.id==='pane-'+n));if(n==='ukur')setTimeout(()=>drawProfile(),30)}
+$$('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+const ui={mode:null};
+function setMode(m,msg){ui.mode=(ui.mode===m&&m)?null:m;m=ui.mode;
+  map.getContainer().style.cursor=m?'crosshair':'';
+  $$('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
+  (m&&m.startsWith('m-'))?map.doubleClickZoom.disable():map.doubleClickZoom.enable();
+  if(m&&msg)toast(msg);if(m==='m-dist'||m==='m-area'||m==='m-prof')redrawMeasure()}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')setMode(null)});
+const MODEMSG={'pick-obj':'Klik peta untuk menaruh objek','pick-ref':'Klik peta untuk titik acuan','m-dist':'Klik titik-titik untuk mengukur jarak',
+  'm-area':'Klik minimal 3 titik untuk luas','m-prof':'Klik titik jalur, lalu tekan Hitung profil','m-elev':'Klik peta untuk membaca elevasi dan kemiringan'};
+$$('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode,MODEMSG[b.dataset.mode]));
+map.on('click',e=>{const p={lat:e.latlng.lat,lon:e.latlng.lng};
+  switch(ui.mode){
+    case 'pick-obj':setObjPoint(p);setMode(null);showTab('objek');break;
+    case 'pick-ref':state.refPick=p;$('input[name=ref][value=pick]').checked=true;setMode(null);runSearch();break;
+    case 'm-dist':case 'm-area':case 'm-prof':ms.pts.push(p);redrawMeasure();break;
+    case 'm-elev':pointElev(p);break}});
+
+/* ========== Data objek ========== */
+const store={items:[],idx:new GridIndex(0.01),seq:1};
+const state={refPick:null};
+const catColor=c=>{let h=0;for(const ch of String(c||'lainnya').toLowerCase())h=(h*31+ch.charCodeAt(0))%360;return `hsl(${h} 70% 52%)`};
+const catName=c=>String(c||'lainnya').replace(/_/g,' ');
+const pinIcon=c=>L.divIcon({className:'',html:`<span class="pin" style="--c:${c}"></span>`,iconSize:[22,22],iconAnchor:[11,22],popupAnchor:[0,-20]});
+function popupHtml(o){
+  const ref=getRef();const d=hav(ref,o),b=bearing(ref,o);
+  return `<div class="pp"><b>${esc(o.nama)}</b><br><span style="color:${catColor(o.kategori)}">●</span> ${esc(catName(o.kategori))} <code>${esc(o.id)}</code>
+  ${o.deskripsi?`<div>${esc(o.deskripsi)}</div>`:''}
+  ${o.tag.length?`<div>${o.tag.map(t=>'#'+esc(t)).join(' ')}</div>`:''}
+  <div><code>${o.lat.toFixed(6)}, ${o.lon.toFixed(6)}</code></div>
+  <div><code>${esc(utmStr(o.lat,o.lon))}</code></div>
+  ${o.alt!=null?`<div>Ketinggian ${fmt(o.alt,1)} m</div>`:''}${o.akurasi!=null?`<div>Akurasi ±${fmt(o.akurasi,1)} m</div>`:''}
+  <div>${fmtDist(d)} arah ${compass(b)} (${fmt(b,0)}°) dari titik acuan</div>
+  <button class="btn" data-act="edit" data-id="${esc(o.id)}">Ubah</button><button class="btn warn" data-act="del" data-id="${esc(o.id)}">Hapus</button></div>`}
+function mkMarker(o){
+  o._m=L.marker([o.lat,o.lon],{icon:pinIcon(catColor(o.kategori)),title:o.nama}).bindPopup(()=>popupHtml(o));return o._m}
+function addItem(d,silent){
+  const o={id:d.id||('OBJ-'+pad(store.seq)),nama:d.nama,kategori:d.kategori||'lainnya',deskripsi:d.deskripsi||'',
+    tag:d.tag||[],lat:+d.lat,lon:+d.lon,alt:d.alt??null,akurasi:d.akurasi??null,dibuat:d.dibuat||new Date().toISOString()};
+  if(!d.id||/^OBJ-\d+$/.test(o.id))store.seq=Math.max(store.seq,(parseInt(o.id.slice(4))||store.seq)+1);
+  if(store.items.some(x=>x.id===o.id))o.id='OBJ-'+pad(store.seq++);
+  store.items.push(o);store.idx.add(o);mkMarker(o).addTo(objLayer);if(!silent)afterChange();return o}
+function removeItem(o){store.idx.remove(o);objLayer.removeLayer(o._m);store.items.splice(store.items.indexOf(o),1)}
+function afterChange(){const cats=[...new Set(store.items.map(o=>o.kategori))].sort();
+  $('#katList').innerHTML=cats.map(c=>`<option value="${esc(c)}">`).join('');runSearch()}
+map.on('popupopen',e=>{const el=e.popup.getElement();if(!el)return;
+  $$('[data-act]',el).forEach(b=>b.onclick=()=>{const o=store.items.find(x=>x.id===b.dataset.id);if(!o)return;
+    if(b.dataset.act==='edit'){map.closePopup();editItem(o)}
+    else if(b.dataset.armed){removeItem(o);map.closePopup();afterChange();toast('Objek dihapus')}
+    else{b.dataset.armed=1;b.textContent='Klik lagi untuk hapus'}})});
+
+/* Form objek */
+let tmpMarker=null;
+const val=id=>$('#'+id).value.trim();
+function setObjPoint(p){$('#fLat').value=p.lat.toFixed(6);$('#fLon').value=p.lon.toFixed(6);
+  if(!tmpMarker){tmpMarker=L.marker([p.lat,p.lon],{draggable:true,icon:pinIcon('#f2a541')}).addTo(tmpLayer);
+    tmpMarker.on('dragend',()=>{const q=tmpMarker.getLatLng();$('#fLat').value=q.lat.toFixed(6);$('#fLon').value=q.lng.toFixed(6)})}
+  else tmpMarker.setLatLng([p.lat,p.lon])}
+function clearForm(){['fId','fNama','fKat','fLat','fLon','fAlt','fAkr','fTag','fDesk'].forEach(i=>$('#'+i).value='');
+  $('#formTitle').textContent='Tambah objek';tmpLayer.clearLayers();tmpMarker=null}
+function editItem(o){showTab('objek');clearForm();$('#formTitle').textContent='Ubah objek '+o.id;
+  $('#fId').value=o.id;$('#fNama').value=o.nama;$('#fKat').value=o.kategori;$('#fDesk').value=o.deskripsi;
+  $('#fTag').value=o.tag.join(', ');$('#fAlt').value=o.alt??'';$('#fAkr').value=o.akurasi??'';setObjPoint(o);map.panTo([o.lat,o.lon])}
+$('#fLat').addEventListener('input',e=>{const m=e.target.value.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(m){$('#fLat').value=m[1];$('#fLon').value=m[2]}});
+['fLat','fLon'].forEach(i=>$('#'+i).addEventListener('change',()=>{const la=parseFloat($('#fLat').value),lo=parseFloat($('#fLon').value);
+  if(isFinite(la)&&isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180){setObjPoint({lat:la,lon:lo});map.panTo([la,lo])}}));
+$('#btnCancel').onclick=clearForm;
+$('#btnMeObj').onclick=()=>getPos(p=>{setObjPoint(p);$('#fAkr').value=Math.round(p.acc);if(p.alt!=null)$('#fAlt').value=Math.round(p.alt);map.flyTo([p.lat,p.lon],Math.max(map.getZoom(),18))});
+$('#btnSave').onclick=()=>{
+  const lat=parseFloat($('#fLat').value),lon=parseFloat($('#fLon').value),nama=val('fNama');
+  if(!nama)return toast('Nama objek wajib diisi');
+  if(!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return toast('Koordinat tidak valid (lat −90 s/d 90, lon −180 s/d 180)');
+  const d={nama,kategori:val('fKat').toLowerCase().replace(/\s+/g,'_')||'lainnya',deskripsi:val('fDesk'),
+    tag:val('fTag').split(',').map(s=>s.trim()).filter(Boolean),lat,lon,
+    alt:val('fAlt')===''?null:+val('fAlt'),akurasi:val('fAkr')===''?null:+val('fAkr')};
+  const id=val('fId');
+  if(id){const o=store.items.find(x=>x.id===id);if(o){removeItem(o);d.id=id;d.dibuat=o.dibuat}}
+  const o=addItem(d);clearForm();toast('Objek tersimpan: '+o.nama);map.flyTo([o.lat,o.lon],Math.max(map.getZoom(),16));
+  setTimeout(()=>o._m.openPopup(),700)};
+
+/* Impor / ekspor */
+function toGeoJSON(){return {type:'FeatureCollection',features:store.items.map(o=>({type:'Feature',geometry:{type:'Point',coordinates:o.alt!=null?[o.lon,o.lat,o.alt]:[o.lon,o.lat]},
+  properties:{id:o.id,nama:o.nama,kategori:o.kategori,deskripsi:o.deskripsi,tag:o.tag,akurasi_m:o.akurasi,dibuat:o.dibuat}}))}}
+$('#btnExpGeo').onclick=()=>store.items.length?download('objek.geojson',JSON.stringify(toGeoJSON(),null,1),'application/geo+json'):toast('Belum ada objek');
+$('#btnExpCsv').onclick=()=>{if(!store.items.length)return toast('Belum ada objek');
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  download('objek.csv','nama,kategori,lat,lon,alt,akurasi,tag,deskripsi\n'+store.items.map(o=>[q(o.nama),q(o.kategori),o.lat,o.lon,o.alt??'',o.akurasi??'',q(o.tag.join(';')),q(o.deskripsi)].join(',')).join('\n'),'text/csv')};
+function parseCSV(t){const rows=[];let row=[],cur='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+    else if(c==='"')q=true;else if(c===','||c===';'&&false){row.push(cur);cur=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(cur);rows.push(row);row=[];cur=''}else cur+=c}
+  if(cur||row.length){row.push(cur);rows.push(row)}return rows.filter(r=>r.some(x=>x.trim()))}
+$('#btnImport').onclick=()=>$('#fileIn').click();
+$('#fileIn').onchange=async e=>{const f=e.target.files[0];if(!f)return;const t=await f.text();let n=0,skip=0;
+  try{
+    if(/\.csv$|\.txt$/i.test(f.name)){const r=parseCSV(t),h=r[0].map(x=>x.trim().toLowerCase());const ix=(...k)=>h.findIndex(x=>k.includes(x));
+      const c={nama:ix('nama','name'),kat:ix('kategori','category'),lat:ix('lat','latitude'),lon:ix('lon','lng','long','longitude'),alt:ix('alt','elevation','ketinggian'),
+        akr:ix('akurasi','accuracy'),tag:ix('tag','tags'),des:ix('deskripsi','description')};
+      if(c.lat<0||c.lon<0)throw new Error('Kolom lat dan lon tidak ditemukan');
+      r.slice(1).forEach(x=>{const la=parseFloat(x[c.lat]),lo=parseFloat(x[c.lon]);
+        if(!isFinite(la)||!isFinite(lo)||Math.abs(la)>90||Math.abs(lo)>180){skip++;return}
+        addItem({nama:(x[c.nama]||'Tanpa nama').trim(),kategori:(x[c.kat]||'').trim().toLowerCase().replace(/\s+/g,'_'),lat:la,lon:lo,
+          alt:c.alt>=0&&x[c.alt]!==''?+x[c.alt]:null,akurasi:c.akr>=0&&x[c.akr]!==''?+x[c.akr]:null,
+          tag:c.tag>=0?(x[c.tag]||'').split(/[;|]/).map(s=>s.trim()).filter(Boolean):[],deskripsi:c.des>=0?x[c.des]:''},true);n++})}
+    else{const g=JSON.parse(t);(g.features||[g]).forEach(ft=>{const gm=ft.geometry,p=ft.properties||{};
+      if(!gm||gm.type!=='Point'){skip++;return}
+      addItem({nama:p.nama||p.name||'Tanpa nama',kategori:p.kategori||p.category||'',deskripsi:p.deskripsi||p.description||'',
+        tag:Array.isArray(p.tag)?p.tag:String(p.tag||'').split(/[;,]/).map(s=>s.trim()).filter(Boolean),
+        lon:gm.coordinates[0],lat:gm.coordinates[1],alt:gm.coordinates[2]??null,akurasi:p.akurasi_m??null},true);n++})}
+    afterChange();if(n){const b=L.latLngBounds(store.items.map(o=>[o.lat,o.lon]));map.fitBounds(b.pad(.2))}
+    toast(`${n} objek diimpor${skip?`, ${skip} dilewati`:''}`)
+  }catch(err){toast('Gagal impor: '+err.message)}e.target.value=''};
+$('#btnDelAll').onclick=function(){if(!this.dataset.armed){this.dataset.armed=1;this.textContent='Klik lagi untuk menghapus semua';
+  setTimeout(()=>{delete this.dataset.armed;this.textContent='Hapus semua objek'},3000);return}
+  store.items.slice().forEach(removeItem);afterChange();anaLayer.clearLayers();delete this.dataset.armed;this.textContent='Hapus semua objek'};
+
+/* Analisis spasial */
+function hull(pts){const lat0=pts.reduce((s,p)=>s+p.lat,0)/pts.length,k=Math.cos(lat0*D2R);
+  const P=pts.map(p=>({x:p.lon*k,y:p.lat,p})).sort((a,b)=>a.x-b.x||a.y-b.y);if(P.length<3)return P.map(q=>q.p);
+  const cr=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);const lo=[],up=[];
+  for(const p of P){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}
+  for(const p of P.slice().reverse()){while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}
+  lo.pop();up.pop();return lo.concat(up).map(q=>q.p)}
+$('#btnHull').onclick=()=>{if(store.items.length<3)return toast('Butuh minimal 3 objek');anaLayer.clearLayers();
+  const it=store.items;let x=0,y=0,z=0;it.forEach(o=>{const a=o.lat*D2R,b=o.lon*D2R;x+=Math.cos(a)*Math.cos(b);y+=Math.cos(a)*Math.sin(b);z+=Math.sin(a)});
+  const c={lat:Math.atan2(z,Math.hypot(x,y))/D2R,lon:Math.atan2(y,x)/D2R};
+  const h=hull(it),ar=polyArea(h);
+  L.polygon(h.map(p=>[p.lat,p.lon]),{color:'#f2a541',weight:2,dashArray:'6 4',fillOpacity:.08}).addTo(anaLayer);
+  L.circleMarker([c.lat,c.lon],{radius:7,color:'#fff',weight:2,fillColor:'#e63946',fillOpacity:1}).bindTooltip('Pusat sebaran').addTo(anaLayer);
+  const avg=it.reduce((s,o)=>s+hav(c,o),0)/it.length;
+  showAna(`Jumlah objek: ${it.length}<br>Pusat sebaran: ${c.lat.toFixed(6)}, ${c.lon.toFixed(6)}<br>Luas selubung: ${fmt(ar/1e4,2)} ha (${fmt(ar/1e6,3)} km²)<br>Jarak rata-rata ke pusat: ${fmtDist(avg)}`);
+  map.fitBounds(L.latLngBounds(h.map(p=>[p.lat,p.lon])).pad(.2))};
+$('#btnNN').onclick=()=>{if(store.items.length<2)return toast('Butuh minimal 2 objek');anaLayer.clearLayers();
+  let sum=0,rows=[];store.items.forEach(o=>{const n=store.idx.knn(o,1,o)[0];if(n){sum+=n.d=hav(o,n);rows.push([o,n,n.d])}});
+  const mean=sum/rows.length;rows.sort((a,b)=>a[2]-b[2]);
+  rows.slice(0,Math.min(rows.length,50)).forEach(r=>L.polyline([[r[0].lat,r[0].lon],[r[1].lat,r[1].lon]],{color:'#e63946',weight:2,dashArray:'4 4'}).addTo(anaLayer));
+  showAna(`Rata-rata jarak ke tetangga terdekat: ${fmtDist(mean)}<br>Pasangan terdekat: ${esc(rows[0][0].nama)} ↔ ${esc(rows[0][1].nama)} (${fmtDist(rows[0][2])})<br>Pasangan terjauh: ${esc(rows.at(-1)[0].nama)} ↔ ${esc(rows.at(-1)[1].nama)} (${fmtDist(rows.at(-1)[2])})`)};
+const showAna=h=>{const b=$('#anaOut');b.style.display='block';b.innerHTML=h};
+
+/* ========== Pencarian ========== */
+function getRef(){const m=($('input[name=ref]:checked')||{}).value;
+  if(m==='me'&&me.pos)return me.pos;if(m==='pick'&&state.refPick)return state.refPick;const c=map.getCenter();return {lat:c.lat,lon:c.lng}}
+function refLabel(){const m=($('input[name=ref]:checked')||{}).value;
+  if(m==='me')return me.pos?'Memakai lokasi GPS':'Lokasi belum diketahui, memakai pusat peta';
+  if(m==='pick')return state.refPick?`${state.refPick.lat.toFixed(5)}, ${state.refPick.lon.toFixed(5)}`:'Belum dipilih, memakai pusat peta';return 'Mengikuti pusat peta'}
+let refCircle=null;
+function runSearch(){
+  const raw=$('#q').value.trim(),ops={};
+  const text=raw.replace(/\b(kategori|tag):("([^"]+)"|(\S+))/gi,(m,k,_,a,b)=>{ops[k.toLowerCase()]=norm(a||b);return ''});
+  const toks=norm(text).split(' ').filter(Boolean);
+  const ref=getRef(),useR=$('#useRadius').checked,rad=+$('#radius').value||0,lim=Math.max(1,+$('#limit').value||50);
+  $('#refInfo').textContent=refLabel();
+  let cand=useR&&rad>0?store.idx.radius(ref,rad):store.items.map(o=>(o.d=hav(ref,o),o));
+  if($('#useView').checked){const b=map.getBounds();cand=cand.filter(o=>b.contains([o.lat,o.lon]))}
+  if(ops.kategori)cand=cand.filter(o=>norm(o.kategori).includes(ops.kategori));
+  if(ops.tag)cand=cand.filter(o=>o.tag.some(t=>norm(t).includes(ops.tag)));
+  const fields=o=>[[norm(o.nama),3],[norm(o.kategori),2],[norm(o.tag.join(' ')),2],[norm(o.deskripsi),1],[norm(o.id),2]];
+  if(toks.length){cand=cand.map(o=>{let s=0;const F=fields(o);
+    for(const t of toks){let best=0;for(const [f,w] of F){const ws=f.split(' ');
+      if(ws.some(x=>x===t))best=Math.max(best,w*1.2);else if(ws.some(x=>x.startsWith(t)))best=Math.max(best,w);else if(f.includes(t))best=Math.max(best,w*.5)}
+      if(!best)return null;s+=best}o._s=s;return o}).filter(Boolean).sort((a,b)=>b._s-a._s||a.d-b.d)}
+  else cand=cand.slice().sort((a,b)=>a.d-b.d);
+  const total=cand.length;cand=cand.slice(0,lim);
+  const filtered=toks.length||ops.kategori||ops.tag||useR||$('#useView').checked;
+  objLayer.clearLayers();(($('#showOnly').checked&&filtered)?cand:store.items).forEach(o=>objLayer.addLayer(o._m));
+  tmpRefCircle(ref,useR?rad:0);
+  const cm=raw.match(/^\s*(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  let html='';
+  if(cm&&Math.abs(+cm[1])<=90&&Math.abs(+cm[2])<=180)html+=`<li class="res" tabindex="0" data-go="${cm[1]},${cm[2]}"><span class="dot" style="background:var(--acc2)"></span><div><b>Pergi ke koordinat ${cm[1]}, ${cm[2]}</b><div class="meta">${esc(utmStr(+cm[1],+cm[2]))}</div></div></li>`;
+  html+=cand.map(o=>{const b=bearing(ref,o);return `<li class="res" tabindex="0" data-id="${esc(o.id)}"><span class="dot" style="background:${catColor(o.kategori)}"></span>
+    <div style="flex:1;min-width:0"><b>${esc(o.nama)}</b><div class="meta"><span>${esc(catName(o.kategori))}</span>${o.tag.slice(0,3).map(t=>'<span>#'+esc(t)+'</span>').join('')}</div>
+    ${o.deskripsi?`<p>${esc(o.deskripsi.slice(0,90))}</p>`:''}</div><span class="dist">${fmtDist(o.d)} ${compass(b)}</span></li>`}).join('');
+  $('#results').innerHTML=html||`<li class="empty">${store.items.length?'Tidak ada objek yang cocok. Longgarkan kata kunci atau radius.':'Belum ada objek. Buka tab Objek untuk menambah, atau impor GeoJSON/CSV.'}</li>`;
+  $('#resHead').textContent=store.items.length?`${total} objek cocok dari ${store.items.length}${total>cand.length?` (ditampilkan ${cand.length})`:''}`:'';
+}
+function tmpRefCircle(ref,r){if(refCircle){map.removeLayer(refCircle);refCircle=null}
+  if(r>0)refCircle=L.circle([ref.lat,ref.lon],{radius:r,color:'#3cc6b4',weight:1.5,dashArray:'5 4',fillOpacity:.06,interactive:false}).addTo(map)}
+let sT;const dsearch=()=>{clearTimeout(sT);sT=setTimeout(runSearch,120)};
+['q','radius','limit'].forEach(i=>$('#'+i).addEventListener('input',dsearch));
+['useRadius','useView','showOnly'].forEach(i=>$('#'+i).addEventListener('change',runSearch));
+$$('input[name=ref]').forEach(i=>i.addEventListener('change',()=>{if(i.value==='me'&&!me.pos)getPos(()=>runSearch());runSearch()}));
+map.on('moveend',()=>{const m=($('input[name=ref]:checked')||{}).value;if(m==='center'||$('#useView').checked)dsearch()});
+$('#btnClear').onclick=()=>{$('#q').value='';$('#useRadius').checked=false;$('#useView').checked=false;$('#places').innerHTML='';$('#placeHead').style.display='none';runSearch()};
+function goObj(o){map.flyTo([o.lat,o.lon],Math.max(map.getZoom(),17),{duration:.8});
+  if(!objLayer.hasLayer(o._m))objLayer.addLayer(o._m);setTimeout(()=>o._m.openPopup(),850)}
+$('#results').addEventListener('click',e=>{const li=e.target.closest('.res');if(!li)return;
+  if(li.dataset.go){const [a,b]=li.dataset.go.split(',').map(Number);map.flyTo([a,b],16);L.circleMarker([a,b],{radius:8,color:'#f2a541',weight:3,fillOpacity:0}).addTo(tmpLayer);return}
+  const o=store.items.find(x=>x.id===li.dataset.id);o&&goObj(o)});
+$('#results').addEventListener('keydown',e=>{if(e.key==='Enter')e.target.click?.()});
+async function placeSearch(){const q=$('#q').value.trim();if(!q)return toast('Ketik nama tempat dulu');
+  $('#placeHead').style.display='block';$('#places').innerHTML='<li class="empty">Mencari…</li>';
+  try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=6&accept-language=id&q='+encodeURIComponent(q));
+    if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();
+    $('#places').innerHTML=j.length?j.map((p,i)=>`<li class="res" tabindex="0" data-i="${i}"><span class="dot" style="background:var(--acc2)"></span><div style="flex:1"><b>${esc(p.display_name.split(',')[0])}</b><div class="meta">${esc(p.display_name.split(',').slice(1,4).join(','))}</div>
+      <button class="btn" data-save="${i}" style="padding:2px 8px;font-size:12px;margin-top:4px">Simpan sebagai objek</button></div></li>`).join(''):'<li class="empty">Tempat tidak ditemukan.</li>';
+    $('#places').onclick=e=>{const li=e.target.closest('.res');if(!li)return;const p=j[+li.dataset.i];
+      if(e.target.dataset.save!==undefined){showTab('objek');clearForm();$('#fNama').value=p.display_name.split(',')[0];setObjPoint({lat:+p.lat,lon:+p.lon});map.flyTo([+p.lat,+p.lon],17);return}
+      const bb=p.boundingbox.map(Number);map.flyToBounds([[bb[0],bb[2]],[bb[1],bb[3]]],{maxZoom:17})}
+  }catch(err){$('#places').innerHTML=`<li class="empty">Pencarian tempat gagal (${esc(err.message)}). Periksa koneksi internet.</li>`}}
+$('#btnPlace').onclick=placeSearch;
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')placeSearch()});
+
+/* ========== Posisi pengguna ========== */
+const me={pos:null,dot:null,acc:null};
+function updateMe(p){me.pos={lat:p.lat,lon:p.lon,acc:p.acc,alt:p.alt};
+  if(!me.dot){me.acc=L.circle([p.lat,p.lon],{radius:p.acc||10,color:'#3a86ff',weight:1,fillOpacity:.12,interactive:false}).addTo(map);
+    me.dot=L.circleMarker([p.lat,p.lon],{radius:7,color:'#fff',weight:2,fillColor:'#3a86ff',fillOpacity:1}).bindTooltip('Posisi saya').addTo(map)}
+  else{me.dot.setLatLng([p.lat,p.lon]);me.acc.setLatLng([p.lat,p.lon]).setRadius(p.acc||10)}}
+const toFix=pos=>({lat:pos.coords.latitude,lon:pos.coords.longitude,alt:pos.coords.altitude,acc:pos.coords.accuracy,t:pos.timestamp,speed:pos.coords.speed});
+function getPos(cb){if(!navigator.geolocation)return toast('Perangkat tidak mendukung geolokasi');
+  navigator.geolocation.getCurrentPosition(pos=>{const p=toFix(pos);updateMe(p);cb(p)},
+    err=>toast('Lokasi gagal: '+(err.code===1?'izin ditolak':'posisi tidak tersedia')),{enableHighAccuracy:true,timeout:15000})}
+$('#btnLocate').onclick=()=>getPos(p=>map.flyTo([p.lat,p.lon],Math.max(map.getZoom(),17)));
+
+/* ========== Pelacakan / Runner ========== */
+const trk={state:'idle',segs:[],dist:0,base:0,tStart:0,gain:0,eS:null,eRef:null,spd:0,acc:null,n:0,splits:[],next:1000,lastSplit:0,
+  line:null,watch:null,simT:null,timer:null,sessions:[],sid:1};
+const hms=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600);return (h?h+':':'')+pad(Math.floor(s%3600/60))+':'+pad(s%60)};
+const mmss=s=>Math.floor(s/60)+':'+pad(Math.round(s%60)%60);
+const elapsed=()=>trk.base+(trk.state==='running'?(Date.now()-trk.tStart)/1000:0);
+function trkUI(){const e=elapsed();$('#tDist').textContent=fmt(trk.dist/1000,2);$('#tTime').textContent=hms(e);
+  $('#tPace').textContent=trk.dist>50?mmss(e/(trk.dist/1000)):'–:––';$('#tSpd').textContent=fmt(trk.spd*3.6,1);
+  $('#tGain').textContent=fmt(trk.gain,0);$('#tAcc').textContent=trk.acc!=null?fmt(trk.acc,0):'–';$('#tN').textContent=trk.n;
+  $('#btnStart').disabled=trk.state==='running'||trk.state==='paused';$('#btnPause').disabled=trk.state==='idle';
+  $('#btnPause').textContent=trk.state==='paused'?'Lanjut':'Jeda';$('#btnStop').disabled=trk.state==='idle';
+  $('#sim').disabled=trk.state!=='idle'}
+function trkReset(){Object.assign(trk,{segs:[[]],dist:0,base:0,gain:0,eS:null,eRef:null,spd:0,acc:null,n:0,splits:[],next:1000,lastSplit:0});
+  trackLayer.clearLayers();trk.line=L.polyline([],{color:'#f2a541',weight:5,opacity:.95}).addTo(trackLayer);renderSplits()}
+function renderSplits(){$('#splits').innerHTML=trk.splits.length?trk.splits.map((t,i)=>`<tr><td>km ${i+1}</td><td class="r">${mmss(t)} /km</td></tr>`).join(''):'<tr><td class="mut">Belum ada split.</td></tr>'}
+function onFix(p){updateMe(p);if(trk.state!=='running')return;trk.acc=p.acc;
+  if(p.acc>(+$('#maxAcc').value||25)){trkUI();return}
+  const seg=trk.segs[trk.segs.length-1],last=seg[seg.length-1];
+  if(last){const d=hav(last,p),dt=(p.t-last.t)/1000,minMove=Math.max(2,Math.min(p.acc*.5,10));
+    if(d<minMove){trkUI();return}if(dt>0&&d/dt>12){trkUI();return}
+    trk.dist+=d;const v=p.speed!=null&&p.speed>=0?p.speed:(dt>0?d/dt:0);trk.spd=trk.spd?trk.spd*.7+v*.3:v;
+    if(p.alt!=null){trk.eS=trk.eS==null?p.alt:trk.eS*.8+p.alt*.2;if(trk.eRef==null)trk.eRef=trk.eS;
+      const df=trk.eS-trk.eRef;if(df>3){trk.gain+=df;trk.eRef=trk.eS}else if(df<-3)trk.eRef=trk.eS}
+    while(trk.dist>=trk.next){const el=elapsed();trk.splits.push(el-trk.lastSplit);trk.lastSplit=el;trk.next+=1000;renderSplits()}}
+  else if(!trk.n){L.circleMarker([p.lat,p.lon],{radius:7,color:'#fff',weight:2,fillColor:'#2ec27e',fillOpacity:1}).bindTooltip('Start').addTo(trackLayer)}
+  seg.push({lat:p.lat,lon:p.lon,alt:p.alt,t:p.t});trk.n++;
+  trk.line.setLatLngs(trk.segs.map(s=>s.map(q=>[q.lat,q.lon])));
+  if($('#follow').checked)map.panTo([p.lat,p.lon],{animate:true,duration:.5});trkUI()}
+function startSource(){
+  if($('#sim').checked){const c=map.getCenter();let pos={lat:c.lat,lon:c.lng},brg=Math.random()*360,k=0;
+    trk.simT=setInterval(()=>{k++;brg+=(Math.random()-.5)*24;pos=dest(pos,8,brg);const j=dest(pos,Math.random()*1.2,Math.random()*360);
+      onFix({lat:j.lat,lon:j.lon,alt:20+6*Math.sin(k/25),acc:5,t:Date.now(),speed:8})},1000);return true}
+  if(!navigator.geolocation){toast('Perangkat tidak mendukung geolokasi. Coba mode simulasi.');return false}
+  trk.watch=navigator.geolocation.watchPosition(pos=>onFix(toFix(pos)),
+    err=>toast('GPS: '+(err.code===1?'izin lokasi ditolak':'sinyal tidak tersedia')),{enableHighAccuracy:true,maximumAge:0,timeout:20000});return true}
+function stopSource(){if(trk.watch!=null)navigator.geolocation.clearWatch(trk.watch);trk.watch=null;clearInterval(trk.simT);trk.simT=null}
+$('#btnStart').onclick=()=>{trkReset();if(!startSource())return;trk.state='running';trk.tStart=Date.now();
+  clearInterval(trk.timer);trk.timer=setInterval(trkUI,1000);trkUI();toast('Pelacakan dimulai')};
+$('#btnPause').onclick=()=>{if(trk.state==='running'){trk.base=elapsed();trk.state='paused';toast('Dijeda')}
+  else if(trk.state==='paused'){trk.tStart=Date.now();trk.state='running';trk.segs.push([])}trkUI()};
+$('#btnStop').onclick=()=>{if(trk.state==='idle')return;const t=elapsed();trk.state='idle';stopSource();clearInterval(trk.timer);
+  if(trk.n>1){trk.sessions.push({id:trk.sid++,tgl:new Date(),dist:trk.dist,t,gain:trk.gain,segs:trk.segs.filter(s=>s.length)});renderSessions()}
+  trk.base=t;trkUI();toast('Sesi selesai')};
+function renderSessions(){$('#sessions').innerHTML=trk.sessions.length?trk.sessions.slice().reverse().map(s=>`<li class="res" style="cursor:default"><div style="flex:1"><b>${fmt(s.dist/1000,2)} km dalam ${hms(s.t)}</b>
+  <div class="meta"><span>${s.tgl.toLocaleString('id-ID')}</span><span>pace ${mmss(s.t/(s.dist/1000))} /km</span><span>naik ${fmt(s.gain,0)} m</span></div>
+  <button class="btn" data-show="${s.id}" style="padding:2px 8px;font-size:12px;margin-top:4px">Tampilkan</button>
+  <button class="btn" data-gpx="${s.id}" style="padding:2px 8px;font-size:12px;margin-top:4px">Ekspor GPX</button></div></li>`).join(''):'<li class="empty">Belum ada sesi tersimpan.</li>'}
+$('#sessions').onclick=e=>{const s=trk.sessions.find(x=>x.id==(e.target.dataset.show||e.target.dataset.gpx));if(!s)return;
+  if(e.target.dataset.show){trackLayer.clearLayers();const l=L.polyline(s.segs.map(g=>g.map(q=>[q.lat,q.lon])),{color:'#f2a541',weight:5}).addTo(trackLayer);map.fitBounds(l.getBounds().pad(.2))}
+  else{const x=s.segs.map(g=>'<trkseg>'+g.map(q=>`<trkpt lat="${q.lat.toFixed(7)}" lon="${q.lon.toFixed(7)}">${q.alt!=null?`<ele>${q.alt.toFixed(1)}</ele>`:''}<time>${new Date(q.t).toISOString()}</time></trkpt>`).join('')+'</trkseg>').join('');
+    download(`lari-${s.tgl.toISOString().slice(0,10)}-${s.id}.gpx`,`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="GeoAtlas" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>Sesi ${s.id}</name>${x}</trk></gpx>`,'application/gpx+xml')}};
+trkReset();trkUI();
+
+/* ========== Ukur / topografi ========== */
+const ms={pts:[],hover:null};
+async function getElev(pts){const out=[];
+  for(let i=0;i<pts.length;i+=100){const ch=pts.slice(i,i+100);
+    const url=`https://api.open-meteo.com/v1/elevation?latitude=${ch.map(p=>p.lat.toFixed(5)).join(',')}&longitude=${ch.map(p=>p.lon.toFixed(5)).join(',')}`;
+    const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);const j=await r.json();if(!j.elevation)throw new Error('data kosong');out.push(...j.elevation)}return out}
+function redrawMeasure(){mLayer.clearLayers();const ll=ms.pts.map(p=>[p.lat,p.lon]),area=ui.mode==='m-area';
+  if(area&&ll.length>=3)L.polygon(ll,{color:'#f2a541',weight:2,fillOpacity:.18}).addTo(mLayer);else if(ll.length>1)L.polyline(ll,{color:'#f2a541',weight:3}).addTo(mLayer);
+  ll.forEach(c=>L.circleMarker(c,{radius:5,color:'#fff',weight:2,fillColor:'#f2a541',fillOpacity:1,interactive:false}).addTo(mLayer));
+  const o=$('#mOut');
+  if(!ms.pts.length){o.innerHTML='<span class="mut">Klik peta untuk menambah titik. Tekan Esc untuk berhenti.</span>';return}
+  let tot=0,rows='';for(let i=1;i<ms.pts.length;i++){const d=hav(ms.pts[i-1],ms.pts[i]),b=bearing(ms.pts[i-1],ms.pts[i]);tot+=d;
+    rows+=`<tr><td>${i}→${i+1}</td><td class="r">${fmtDist(d)}</td><td class="r">${fmt(b,0)}° ${compass(b)}</td></tr>`}
+  let head=`<b>Panjang jalur: ${fmtDist(tot)}</b>`;
+  if(area&&ms.pts.length>=3){const a=polyArea(ms.pts),per=tot+hav(ms.pts.at(-1),ms.pts[0]);
+    head=`<b>Luas: ${fmt(a,0)} m² = ${fmt(a/1e4,3)} ha = ${fmt(a/1e6,4)} km²</b><br>Keliling: ${fmtDist(per)}`}
+  o.innerHTML=head+(rows?`<table style="margin-top:6px"><tr><th>Segmen</th><th>Jarak</th><th>Azimut</th></tr>${rows}</table>`:'')}
+$('#mUndo').onclick=()=>{ms.pts.pop();redrawMeasure()};
+$('#mClear').onclick=()=>{ms.pts=[];redrawMeasure();$('#profOut').style.display='none';prof.d=null;drawProfile();if(ms.hover){map.removeLayer(ms.hover);ms.hover=null}};
+const prof={d:null,e:null,hi:null};
+$('#mProfile').onclick=async()=>{if(ms.pts.length<2)return toast('Tambahkan minimal 2 titik jalur');
+  const cum=[0];for(let i=1;i<ms.pts.length;i++)cum.push(cum[i-1]+hav(ms.pts[i-1],ms.pts[i]));const tot=cum.at(-1);
+  if(tot<1)return toast('Jalur terlalu pendek');
+  const n=Math.min(100,Math.max(10,Math.round(tot/30)+1)),S=[],D=[];
+  for(let k=0;k<n;k++){const d=tot*k/(n-1);let i=1;while(i<cum.length-1&&cum[i]<d)i++;
+    const t=(d-cum[i-1])/Math.max(1e-9,cum[i]-cum[i-1]),a=ms.pts[i-1],b=ms.pts[i];
+    S.push({lat:a.lat+(b.lat-a.lat)*t,lon:a.lon+(b.lon-a.lon)*t});D.push(d)}
+  const o=$('#profOut');o.style.display='block';o.textContent='Mengambil data elevasi…';
+  try{const E=await getElev(S);prof.d=D;prof.e=E;prof.s=S;prof.hi=null;
+    let up=0,dn=0,mx=0;for(let i=1;i<E.length;i++){const dz=E[i]-E[i-1];dz>0?up+=dz:dn-=dz;mx=Math.max(mx,Math.abs(dz)/(D[i]-D[i-1])*100)}
+    o.innerHTML=`Panjang ${fmtDist(tot)} · ${n} sampel<br>Min ${fmt(Math.min(...E),0)} m, maks ${fmt(Math.max(...E),0)} m<br>Naik ${fmt(up,0)} m, turun ${fmt(dn,0)} m<br>Kemiringan rata-rata (netto) ${fmt((E.at(-1)-E[0])/tot*100,1)}%, maks antar sampel ${fmt(mx,1)}%`;
+    drawProfile()}catch(err){o.textContent='Elevasi gagal diambil ('+err.message+'). Periksa koneksi internet.';prof.d=null;drawProfile()}};
+function drawProfile(){const c=$('#prof');if(!c.clientWidth)return;const dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;
+  c.width=W*dpr;c.height=H*dpr;const g=c.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+  const cs=getComputedStyle(document.documentElement),col=n=>cs.getPropertyValue(n).trim();
+  g.font='11px '+col('--mono');
+  if(!prof.d){g.fillStyle=col('--mut');g.fillText('Profil elevasi muncul di sini',12,22);return}
+  const ml=44,mr=8,mt=10,mb=20,E=prof.e,D=prof.d,tot=D.at(-1);
+  let lo=Math.min(...E),hi=Math.max(...E);if(hi-lo<5){hi+=3;lo-=3}const pd=(hi-lo)*.08;lo-=pd;hi+=pd;
+  const X=d=>ml+d/tot*(W-ml-mr),Y=e=>mt+(1-(e-lo)/(hi-lo))*(H-mt-mb);
+  g.strokeStyle=col('--line');g.fillStyle=col('--mut');g.lineWidth=1;
+  for(let i=0;i<=4;i++){const e=lo+(hi-lo)*i/4,y=Y(e);g.beginPath();g.moveTo(ml,y);g.lineTo(W-mr,y);g.stroke();g.fillText(Math.round(e)+' m',2,y+4)}
+  for(let i=0;i<=4;i++){const d=tot*i/4;g.fillText(d<1000?Math.round(d)+' m':(d/1000).toFixed(1)+' km',Math.min(X(d),W-44),H-5)}
+  g.beginPath();g.moveTo(X(0),Y(lo));E.forEach((e,i)=>g.lineTo(X(D[i]),Y(e)));g.lineTo(X(tot),Y(lo));g.closePath();
+  g.globalAlpha=.25;g.fillStyle=col('--acc');g.fill();g.globalAlpha=1;
+  g.beginPath();E.forEach((e,i)=>i?g.lineTo(X(D[i]),Y(e)):g.moveTo(X(D[i]),Y(e)));g.strokeStyle=col('--acc');g.lineWidth=2;g.stroke();
+  if(prof.hi!=null){const i=prof.hi,x=X(D[i]),y=Y(E[i]);g.strokeStyle=col('--acc2');g.lineWidth=1;g.beginPath();g.moveTo(x,mt);g.lineTo(x,H-mb);g.stroke();
+    g.fillStyle=col('--acc2');g.beginPath();g.arc(x,y,4,0,7);g.fill();g.fillStyle=col('--text');
+    const t=`${Math.round(E[i])} m @ ${fmtDist(D[i])}`;g.fillText(t,x>W/2?x-g.measureText(t).width-6:x+6,mt+10)}}
+$('#prof').addEventListener('mousemove',e=>{if(!prof.d)return;const r=e.target.getBoundingClientRect(),x=e.clientX-r.left;
+  const f=(x-44)/(r.width-52);if(f<0||f>1)return;prof.hi=Math.round(f*(prof.d.length-1));drawProfile();
+  const s=prof.s[prof.hi];if(!ms.hover)ms.hover=L.circleMarker([s.lat,s.lon],{radius:7,color:'#fff',weight:2,fillColor:'#e63946',fillOpacity:1,interactive:false}).addTo(map);else ms.hover.setLatLng([s.lat,s.lon])});
+$('#prof').addEventListener('mouseleave',()=>{prof.hi=null;drawProfile()});
+window.addEventListener('resize',()=>drawProfile());
+async function pointElev(p){const d=100,P=[p,dest(p,d,0),dest(p,d,180),dest(p,d,90),dest(p,d,270)];
+  const pop=L.popup().setLatLng([p.lat,p.lon]).setContent('Mengambil elevasi…').openOn(map);
+  try{const e=await getElev(P),dx=(e[3]-e[4])/(2*d),dy=(e[1]-e[2])/(2*d),sl=Math.atan(Math.hypot(dx,dy))/D2R;
+    const asp=(Math.atan2(-dx,-dy)/D2R+360)%360;
+    pop.setContent(`<div class="pp"><b>Elevasi ${fmt(e[0],0)} m</b><br><code>${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}</code><br><code>${esc(utmStr(p.lat,p.lon))}</code><br>
+      Kemiringan ${fmt(sl,1)}° (${fmt(Math.tan(sl*D2R)*100,1)}%)<br>${sl<.5?'Hampir datar':`Menghadap ${compass(asp)} (${fmt(asp,0)}°)`}<br><small>Resolusi DEM ±90 m; jarak sampel 100 m.</small></div>`)}
+  catch(err){pop.setContent('Elevasi gagal diambil ('+esc(err.message)+'). Periksa koneksi internet.')}}
+
+/* ========== Data contoh ========== */
+[['Panel MCC Utama','panel_listrik',-5.1477,119.4327,'Panel distribusi utama 380 V','mcc,380v'],
+ ['Trafo T-07','panel_listrik',-5.1410,119.4300,'Trafo distribusi 20 kV / 400 V','trafo,20kv'],
+ ['Sensor Suhu A','sensor',-5.1490,119.4350,'Sensor suhu dan kelembapan ruang panel','suhu,iot'],
+ ['Gudang Material','bangunan',-5.1520,119.4290,'Penyimpanan suku cadang dan material','gudang'],
+ ['Pos Keamanan','bangunan',-5.1500,119.4250,'Pos jaga gerbang utara','keamanan'],
+ ['Pompa Air 2','infrastruktur',-5.1550,119.4380,'Pompa pemadam dan air proses','pompa,air'],
+ ['BM-01','titik_survei',-5.1440,119.4400,'Benchmark survei, tugu beton','benchmark,survei']
+].forEach(([nama,kategori,lat,lon,deskripsi,tag])=>addItem({nama,kategori,lat,lon,deskripsi,tag:[...tag.split(','),'contoh']},true));
+afterChange();drawProfile();
+})();
+</script>
+</body>
+</html>
