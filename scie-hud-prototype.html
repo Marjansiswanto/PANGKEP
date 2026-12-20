@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SCIE HUD, prototipe GCS</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --panel: #f2f6fb;
+    --panel-text: #0b1a2e;
+    --panel-muted: #46607e;
+    --panel-line: #c3d1e2;
+    --field: #ffffff;
+    --accent: #0b7f70;
+    --accent-text: #ffffff;
+    --warn: #9a5b00;
+    --gold: #e3b341;
+    --navy: #07111f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --panel: #0d1f36;
+      --panel-text: #dbe7f5;
+      --panel-muted: #8fa8c4;
+      --panel-line: #23405f;
+      --field: #0a1829;
+      --accent: #33e0c4;
+      --accent-text: #05231f;
+      --warn: #ffb020;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: #000; overflow: hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #stage { position: fixed; inset: 0; background: var(--navy); }
+  #video, #hud { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #video { object-fit: cover; display: none; background: #000; }
+  #hud { touch-action: none; }
+
+  .fab { position: fixed; top: max(12px, env(safe-area-inset-top)); right: max(12px, env(safe-area-inset-right));
+    width: 44px; height: 44px; border-radius: 50%; border: 1.5px solid var(--gold);
+    background: rgba(7, 17, 31, .72); display: grid; place-items: center; cursor: pointer; z-index: 20; padding: 0; }
+  .fab svg { width: 22px; height: 22px; stroke: var(--gold); fill: none; stroke-width: 1.8; stroke-linecap: round; }
+  .fab:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-visible {
+    outline: 3px solid #ffb020; outline-offset: 2px; }
+
+  #panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(390px, 94vw); z-index: 30;
+    background: var(--panel); color: var(--panel-text); overflow-y: auto; padding: 16px 16px 28px;
+    transform: translateX(105%); transition: transform .22s ease; border-left: 1px solid var(--panel-line);
+    padding-top: max(16px, env(safe-area-inset-top)); }
+  #panel.open { transform: none; }
+  @media (prefers-reduced-motion: reduce) { #panel { transition: none; } }
+  #panel h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: .01em; }
+  #panel .sub { margin: 0 0 14px; color: var(--panel-muted); font-size: 13px; line-height: 1.4; }
+  #panel section { border-top: 1px solid var(--panel-line); padding: 12px 0 6px; }
+  #panel h2 { font-size: 14px; margin: 0 0 8px; color: var(--accent); }
+  #panel label { display: block; font-size: 13px; margin: 0 0 10px; color: var(--panel-muted); }
+  #panel select, #panel input[type=url], #panel input[type=text], #panel input[type=file] {
+    display: block; width: 100%; margin-top: 4px; padding: 9px 10px; font-size: 14px;
+    background: var(--field); color: var(--panel-text); border: 1px solid var(--panel-line); border-radius: 6px; }
+  #panel input[type=range] { width: 100%; margin-top: 6px; accent-color: var(--accent); }
+  .row { margin-bottom: 10px; }
+  .btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+  button.b { padding: 9px 12px; font-size: 13px; border-radius: 6px; cursor: pointer;
+    background: transparent; color: var(--panel-text); border: 1px solid var(--panel-line); }
+  button.b.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button.b[aria-pressed=true] { background: var(--warn); color: #101010; border-color: var(--warn); font-weight: 600; }
+  #status { font-size: 13px; line-height: 1.45; min-height: 2.9em; padding: 8px 10px; border-radius: 6px;
+    background: var(--field); border: 1px solid var(--panel-line); }
+  #status.warn { border-color: var(--warn); }
+  #status.ok { border-color: var(--accent); }
+  details { font-size: 13px; color: var(--panel-muted); margin-bottom: 8px; }
+  details summary { cursor: pointer; color: var(--panel-text); padding: 4px 0; }
+  pre { white-space: pre-wrap; word-break: break-all; font-size: 12px; background: var(--field);
+    border: 1px solid var(--panel-line); border-radius: 6px; padding: 8px; margin: 6px 0; color: var(--panel-text); }
+  .note { font-size: 12px; line-height: 1.5; color: var(--panel-muted); margin: 8px 0 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="hud" role="img" aria-label="Tampilan HUD penerbangan"></canvas>
+</div>
+
+<button id="toggle" class="fab" aria-expanded="false" aria-controls="panel" aria-label="Buka kontrol">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+</button>
+
+<aside id="panel" aria-label="Kontrol HUD">
+  <h1>HUD terpadu</h1>
+  <p class="sub">Prototipe GCS SCIE: gambar dari kamera apa pun, telemetri dari simulasi, sensor HP, atau Edge Bridge.</p>
+
+  <section>
+    <h2>Optik</h2>
+    <label>Sumber gambar
+      <select id="optik">
+        <option value="sim">Latar simulasi (tanpa kamera)</option>
+        <option value="back">Kamera belakang HP</option>
+        <option value="front">Kamera depan</option>
+        <option value="device">Kamera lain (USB, capture card)</option>
+        <option value="file">Berkas video lokal</option>
+        <option value="url">Alamat stream (HLS atau mp4)</option>
+      </select>
+    </label>
+    <div class="row" data-optik="device" hidden>
+      <button class="b" id="btnDevs" type="button">Muat daftar kamera</button>
+      <select id="devlist" aria-label="Daftar kamera"></select>
+    </div>
+    <div class="row" data-optik="file" hidden>
+      <label>Pilih berkas video <input type="file" id="file" accept="video/*"></label>
+    </div>
+    <div class="row" data-optik="url" hidden>
+      <label>Alamat stream <input type="url" id="url" placeholder="https://contoh.id/stream.m3u8"></label>
+      <button class="b primary" id="btnUrl" type="button">Putar</button>
+    </div>
+    <label>Sudut pandang vertikal kamera: <output id="fovOut">50°</output>
+      <input type="range" id="fov" min="25" max="90" value="50">
+    </label>
+  </section>
+
+  <section>
+    <h2>Telemetri</h2>
+    <label>Sumber data
+      <select id="tel">
+        <option value="sim">Simulasi wahana sayap tetap</option>
+        <option value="sensor">Sensor HP (gyro, kompas, GPS)</option>
+        <option value="ws">Edge Bridge (WebSocket)</option>
+      </select>
+    </label>
+    <div class="row" data-tel="ws" hidden>
+      <label>Alamat WebSocket <input type="text" id="wsurl" placeholder="ws://192.168.1.10:8765" autocapitalize="off" autocomplete="off" spellcheck="false"></label>
+      <button class="b primary" id="btnWs" type="button">Sambungkan</button>
+    </div>
+    <div class="row" data-tel="sim">
+      <p class="note" style="margin-top:0">Uji respons HUD terhadap kegagalan:</p>
+      <div class="btns">
+        <button class="b" id="fLink" type="button" aria-pressed="false">Putuskan link</button>
+        <button class="b" id="fGps" type="button" aria-pressed="false">GPS hilang</button>
+        <button class="b" id="fBatt" type="button" aria-pressed="false">Baterai anjlok</button>
+        <button class="b" id="fReset" type="button">Setel ulang</button>
+      </div>
+    </div>
+    <details>
+      <summary>Format data untuk Edge Bridge</summary>
+      Kirim satu objek JSON per pesan. Sudut dalam derajat, jarak meter, kecepatan m/s. Semua kolom opsional; <code>ts</code> adalah waktu kirim (epoch milidetik) untuk mengukur latensi.
+      <pre>{"roll":-3.2,"pitch":1.8,"yaw":330,
+"alt":99.9,"gs":22.3,"as":21.9,"vs":-0.8,
+"volt":12.3,"amp":9.2,"pct":77,
+"mode":"Guided","armed":true,
+"sats":10,"rssi":88,
+"homeDist":327,"homeBrg":150,
+"wpDist":104,"wpBrg":20,
+"ts":1766200000000}</pre>
+    </details>
+  </section>
+
+  <section>
+    <h2>Tampilan</h2>
+    <div class="btns">
+      <button class="b" id="btnFull" type="button">Layar penuh</button>
+    </div>
+    <div id="status" role="status" aria-live="polite">Siap. Mode simulasi aktif.</div>
+    <p class="note">Status pengujian: prototipe. Telemetri berasal dari simulasi atau sensor HP. Belum diuji dengan SITL ArduPilot maupun wahana nyata, dan HUD ini bukan alat bantu navigasi penerbangan.</p>
+  </section>
+</aside>
+
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var video = $('video'), cv = $('hud'), ctx = cv.getContext('2d');
+
+  /* ---------- konstanta tampilan ---------- */
+  var HUD = '#3ef0c8', AMB = '#ffb020', RED = '#ff5a4d', GOLD = '#e3b341', WHITE = '#e8f4ff';
+  var INK = 'rgba(7,17,31,.78)';
+  var FONT = '"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow",system-ui,sans-serif';
+  var W = 0, H = 0, DPR = 1, cx = 0, cy = 0, m = 400, fs = 14, lw = 2, ppd = 8;
+
+  /* ---------- status telemetri ---------- */
+  var KEYS = ['roll','pitch','yaw','alt','gs','as','vs','volt','amp','pct','mode','armed','sats','rssi',
+              'homeDist','homeBrg','wpDist','wpBrg','wp','timeInAir'];
+  var T = {};
+  var D = { roll: 0, pitch: 0, yaw: 0 };
+  var lastRx = 0, latencyMs = null;
+  var bg = 'sim', optikLabel = 'Latar simulasi', telLabel = 'Simulasi', linkKind = 'Di perangkat';
+  var tel = 'sim';
+
+  function resetT() {
+    T = { roll: 0, pitch: 0, yaw: 0, alt: null, gs: null, as: null, vs: null, volt: null, amp: null, pct: null,
+          mode: '--', armed: false, sats: null, rssi: null, homeDist: null, homeBrg: null, wpDist: null,
+          wpBrg: null, wp: null, timeInAir: null };
+    lastRx = 0; latencyMs = null; vh = [];
+  }
+  var vh = [], vhT = 0;
+  resetT();
+
+  function applyTelemetry(o) {
+    for (var i = 0; i < KEYS.length; i++) { var k = KEYS[i]; if (k in o) T[k] = o[k]; }
+    lastRx = performance.now();
+    latencyMs = (typeof o.ts === 'number') ? Math.max(0, Date.now() - o.ts) : null;
+  }
+
+  function setStatus(msg, kind) {
+    var s = $('status'); s.textContent = msg; s.className = kind || '';
+  }
+
+  /* ---------- sumber 1: simulasi ---------- */
+  var sim = { last: 0, th: 0, volt: 12.6, t: 0, R: 150, v: 22, C: { x: 0, y: 300 }, WP: { x: 0, y: 650 },
+              f: { link: false, gps: false, batt: false } };
+  function simStep(now) {
+    if (!sim.last) sim.last = now;
+    var dt = Math.min((now - sim.last) / 1000, 0.1); sim.last = now; sim.t += dt;
+    sim.th += sim.v / sim.R * dt;
+    var th = sim.th, t = sim.t;
+    var x = sim.C.x + sim.R * Math.sin(th), y = sim.C.y + sim.R * Math.cos(th);
+    var hdg = (((th + Math.PI / 2) * 180 / Math.PI) % 360 + 360) % 360;
+    var bank = Math.atan(sim.v * sim.v / (9.81 * sim.R)) * 180 / Math.PI;
+    var alt = 100 + 6 * Math.sin(t * 0.35), vs = 6 * 0.35 * Math.cos(t * 0.35);
+    var roll = bank + 1.2 * Math.sin(t * 1.7);
+    var pitch = Math.asin(vs / sim.v) * 180 / Math.PI + 2.5 + 0.8 * Math.sin(t * 1.1);
+    sim.volt = Math.max(9.4, sim.volt - (sim.f.batt ? 0.08 : 0.002) * dt);
+    var pct = Math.max(0, Math.min(100, (sim.volt - 9.6) / 3.0 * 100));
+    var hd = Math.hypot(x, y), hb = (Math.atan2(-x, -y) * 180 / Math.PI + 360) % 360;
+    var wd = Math.hypot(sim.WP.x - x, sim.WP.y - y);
+    var wb = (Math.atan2(sim.WP.x - x, sim.WP.y - y) * 180 / Math.PI + 360) % 360;
+    if (sim.f.link) return;
+    applyTelemetry({ roll: roll, pitch: pitch, yaw: hdg, alt: alt, gs: sim.v + 0.7 * Math.sin(t * 0.6),
+      as: sim.v - 0.1 + 0.5 * Math.sin(t * 0.6 + 1), vs: vs, volt: sim.volt, amp: 10 + 2 * Math.sin(t * 0.8),
+      pct: pct, mode: 'Guided', armed: true, sats: sim.f.gps ? 0 : 14, rssi: 88 + 4 * Math.sin(t * 0.3),
+      homeDist: hd, homeBrg: hb, wpDist: wd, wpBrg: wb, wp: 2, timeInAir: t });
+  }
+  function simReset() {
+    sim.volt = 12.6; sim.f.link = sim.f.gps = sim.f.batt = false; vh = [];
+    ['fLink', 'fGps', 'fBatt'].forEach(function (id) { $(id).setAttribute('aria-pressed', 'false'); });
+  }
+  function toggleFault(id, key) {
+    var b = $(id), on = b.getAttribute('aria-pressed') !== 'true';
+    b.setAttribute('aria-pressed', String(on)); sim.f[key] = on;
+  }
+
+  /* ---------- sumber 2: sensor HP ---------- */
+  var geoId = null, gotAbs = false, sensorOn = false;
+  function attitudeFromOri(a, b, g) {
+    var d = Math.PI / 180;
+    var ca = Math.cos(a * d), sa = Math.sin(a * d), cb = Math.cos(b * d), sb = Math.sin(b * d),
+        cg = Math.cos(g * d), sg = Math.sin(g * d);
+    var r02 = ca * sg + sa * sb * cg, r12 = sa * sg - ca * sb * cg, r22 = cb * cg;
+    var r20 = -cb * sg, r21 = sb;
+    var pitch = Math.asin(Math.max(-1, Math.min(1, -r22))) / d;
+    var yaw = ((Math.atan2(-r02, -r12) / d) % 360 + 360) % 360;
+    var ang = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle
+            : (typeof window.orientation === 'number' ? window.orientation : 0);
+    ang = ((ang % 360) + 360) % 360;
+    var su, sr;
+    if (ang === 90) { su = [1, 0, 0]; sr = [0, -1, 0]; }
+    else if (ang === 180) { su = [0, -1, 0]; sr = [-1, 0, 0]; }
+    else if (ang === 270) { su = [-1, 0, 0]; sr = [0, 1, 0]; }
+    else { su = [0, 1, 0]; sr = [1, 0, 0]; }
+    var u = [r20, r21, r22];
+    var uSu = u[0] * su[0] + u[1] * su[1] + u[2] * su[2];
+    var uSr = u[0] * sr[0] + u[1] * sr[1] + u[2] * sr[2];
+    var roll = Math.atan2(-uSr, uSu) / d;
+    return { roll: roll, pitch: pitch, yaw: yaw };
+  }
+  function onOri(e) {
+    if (e.type === 'deviceorientationabsolute') gotAbs = true;
+    else if (gotAbs && typeof e.webkitCompassHeading !== 'number') return;
+    if (e.alpha == null || e.beta == null || e.gamma == null) return;
+    var alpha = e.alpha;
+    if (typeof e.webkitCompassHeading === 'number') alpha = 360 - e.webkitCompassHeading;
+    var att = attitudeFromOri(alpha, e.beta, e.gamma);
+    applyTelemetry({ roll: att.roll, pitch: att.pitch, yaw: att.yaw });
+  }
+  function startSensors() {
+    resetT(); T.mode = 'Sensor HP'; gotAbs = false; sensorOn = true;
+    var ask = Promise.resolve('granted');
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      ask = DeviceOrientationEvent.requestPermission();
+    }
+    ask.then(function (r) {
+      if (r !== 'granted') { setStatus('Izin sensor gerak ditolak. Aktifkan di pengaturan browser.', 'warn'); return; }
+      window.addEventListener('deviceorientationabsolute', onOri, true);
+      window.addEventListener('deviceorientation', onOri, true);
+      setStatus('Sensor gerak aktif. Pegang HP tegak, kamera belakang menghadap depan. Heading di iPhone bersifat perkiraan.', 'ok');
+    }).catch(function (e) { setStatus('Sensor gerak tidak tersedia: ' + e.message, 'warn'); });
+    if (navigator.geolocation) {
+      geoId = navigator.geolocation.watchPosition(function (p) {
+        applyTelemetry({ alt: p.coords.altitude, gs: p.coords.speed });
+      }, function () {}, { enableHighAccuracy: true });
+    }
+    if (navigator.getBattery) {
+      navigator.getBattery().then(function (b) { applyTelemetry({ pct: Math.round(b.level * 100) }); }).catch(function () {});
+    }
+  }
+
+  /* ---------- sumber 3: Edge Bridge (WebSocket) ---------- */
+  var ws = null;
+  function hostIsLocal(h) {
+    return /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h) || /\.local$/.test(h);
+  }
+  function closeWS() { if (ws) { ws.onclose = ws.onerror = ws.onmessage = ws.onopen = null; try { ws.close(); } catch (e) {} ws = null; } }
+  function connectWS(url) {
+    closeWS(); resetT();
+    if (!url) { setStatus('Isi alamat WebSocket dulu, misalnya ws://192.168.1.10:8765', 'warn'); return; }
+    var host = '';
+    try { host = new URL(url).hostname; } catch (e) { setStatus('Alamat tidak valid.', 'warn'); return; }
+    linkKind = hostIsLocal(host) ? 'Terminal lokal' : 'Terminal online';
+    try { ws = new WebSocket(url); } catch (e) {
+      setStatus('Koneksi diblokir: halaman HTTPS hanya boleh memakai wss:// (atau localhost).', 'warn'); return;
+    }
+    setStatus('Menyambung ke ' + url + ' ...', '');
+    ws.onopen = function () { setStatus('Tersambung (' + linkKind.toLowerCase() + '). Menunggu data.', 'ok'); };
+    ws.onmessage = function (ev) { try { applyTelemetry(JSON.parse(ev.data)); } catch (e) {} };
+    ws.onerror = function () { setStatus('Gagal tersambung. Periksa alamat, jaringan, dan Edge Bridge.', 'warn'); };
+    ws.onclose = function () { setStatus('Koneksi ditutup.', 'warn'); };
+  }
+
+  function stopTel() {
+    closeWS();
+    if (sensorOn) {
+      window.removeEventListener('deviceorientationabsolute', onOri, true);
+      window.removeEventListener('deviceorientation', onOri, true);
+      sensorOn = false;
+    }
+    if (geoId != null && navigator.geolocation) { navigator.geolocation.clearWatch(geoId); geoId = null; }
+    linkKind = 'Di perangkat';
+  }
+  function setTel(kind) {
+    stopTel(); resetT(); tel = kind;
+    if (kind === 'sim') { telLabel = 'Simulasi'; sim.last = 0; simReset(); setStatus('Mode simulasi aktif.', 'ok'); }
+    else if (kind === 'sensor') { telLabel = 'Sensor HP'; startSensors(); }
+    else { telLabel = 'Edge Bridge'; setStatus('Isi alamat WebSocket lalu tekan Sambungkan.', ''); }
+    showRows();
+  }
+
+  /* ---------- optik: kamera, berkas, stream ---------- */
+  var stream = null, hls = null;
+  function stopVideo() {
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
+    if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+    video.pause(); video.srcObject = null; video.removeAttribute('src'); video.load();
+  }
+  function setBg(kind, label) {
+    bg = kind; optikLabel = label;
+    video.style.display = (kind === 'video') ? 'block' : 'none';
+  }
+  function fallbackSim(msg) {
+    setBg('sim', 'Latar simulasi'); $('optik').value = 'sim'; showRows(); setStatus(msg, 'warn');
+  }
+  function listDevices() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+    navigator.mediaDevices.enumerateDevices().then(function (list) {
+      var sel = $('devlist'), cur = sel.value; sel.innerHTML = '';
+      list.filter(function (d) { return d.kind === 'videoinput'; }).forEach(function (d, i) {
+        var o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || ('Kamera ' + (i + 1));
+        sel.appendChild(o);
+      });
+      if (cur) sel.value = cur;
+    }).catch(function () {});
+  }
+  function useCamera(kind) {
+    stopVideo();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      fallbackSim('Kamera tidak tersedia di sini. Buka berkas ini lewat HTTPS atau langsung di browser, bukan di pratinjau tertanam.');
+      return;
+    }
+    var c = (kind === 'device') ? { deviceId: { exact: $('devlist').value } }
+          : { facingMode: { ideal: kind === 'front' ? 'user' : 'environment' } };
+    var v = Object.assign({ width: { ideal: 1280 }, height: { ideal: 720 } }, c);
+    navigator.mediaDevices.getUserMedia({ video: v, audio: false }).then(function (s) {
+      stream = s; video.srcObject = s;
+      return video.play().catch(function () {});
+    }).then(function () {
+      if (!stream) return;
+      setBg('video', kind === 'front' ? 'Kamera depan' : kind === 'device' ? 'Kamera pilihan' : 'Kamera belakang');
+      setStatus('Kamera aktif.', 'ok'); listDevices();
+    }).catch(function (e) {
+      fallbackSim('Kamera gagal: ' + (e && e.name === 'NotAllowedError'
+        ? 'izin ditolak, atau diblokir oleh halaman tertanam. Coba buka berkas langsung di browser.' : (e && e.message) || 'tidak diketahui'));
+    });
+  }
+  function loadScript(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s);
+    });
+  }
+  function playUrl(u) {
+    stopVideo();
+    if (!u) { setStatus('Isi alamat stream dulu.', 'warn'); return; }
+    video.onerror = function () { fallbackSim('Stream tidak bisa diputar. Periksa alamat, format, dan izin lintas-asal (CORS) server.'); };
+    var isHls = /\.m3u8(\?|$)/i.test(u);
+    if (isHls && !video.canPlayType('application/vnd.apple.mpegurl')) {
+      loadScript('https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.13/hls.min.js').then(function () {
+        if (window.Hls && window.Hls.isSupported()) {
+          hls = new window.Hls({ lowLatencyMode: true }); hls.loadSource(u); hls.attachMedia(video);
+          video.play().catch(function () {}); setBg('video', 'Stream HLS'); setStatus('Memutar stream HLS.', 'ok');
+        } else { fallbackSim('Browser ini tidak mendukung HLS.'); }
+      }).catch(function () { fallbackSim('Pustaka HLS gagal dimuat (perlu internet).'); });
+    } else {
+      video.src = u; video.play().catch(function () {});
+      setBg('video', isHls ? 'Stream HLS' : 'Stream video'); setStatus('Memutar stream.', 'ok');
+    }
+  }
+
+  /* ---------- antarmuka panel ---------- */
+  function showRows() {
+    var o = $('optik').value, t = $('tel').value;
+    document.querySelectorAll('[data-optik]').forEach(function (el) { el.hidden = el.getAttribute('data-optik') !== o; });
+    document.querySelectorAll('[data-tel]').forEach(function (el) { el.hidden = el.getAttribute('data-tel') !== t; });
+  }
+  $('toggle').addEventListener('click', function () {
+    var open = $('panel').classList.toggle('open');
+    $('toggle').setAttribute('aria-expanded', String(open));
+    $('toggle').setAttribute('aria-label', open ? 'Tutup kontrol' : 'Buka kontrol');
+  });
+  $('optik').addEventListener('change', function () {
+    var v = this.value; showRows();
+    if (v === 'sim') { stopVideo(); setBg('sim', 'Latar simulasi'); setStatus('Latar simulasi aktif.', 'ok'); }
+    else if (v === 'back' || v === 'front') useCamera(v);
+    else if (v === 'device') { setStatus('Tekan Muat daftar kamera, lalu pilih kamera.', ''); }
+    else if (v === 'file') { setStatus('Pilih berkas video dari perangkat.', ''); }
+    else { setStatus('Isi alamat stream lalu tekan Putar.', ''); }
+  });
+  $('btnDevs').addEventListener('click', function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fallbackSim('Kamera tidak tersedia di sini (perlu HTTPS atau browser langsung).'); return; }
+    navigator.mediaDevices.getUserMedia({ video: true, audio: false }).then(function (s) {
+      s.getTracks().forEach(function (t) { t.stop(); }); listDevices(); setStatus('Daftar kamera dimuat. Pilih salah satu.', 'ok');
+    }).catch(function (e) { setStatus('Izin kamera ditolak: ' + e.message, 'warn'); });
+  });
+  $('devlist').addEventListener('change', function () { useCamera('device'); });
+  $('file').addEventListener('change', function () {
+    var f = this.files && this.files[0]; if (!f) return;
+    stopVideo(); video.src = URL.createObjectURL(f); video.loop = true; video.play().catch(function () {});
+    setBg('video', 'Berkas video'); setStatus('Memutar berkas: ' + f.name, 'ok');
+  });
+  $('btnUrl').addEventListener('click', function () { playUrl($('url').value.trim()); });
+  $('tel').addEventListener('change', function () { setTel(this.value); });
+  $('btnWs').addEventListener('click', function () { connectWS($('wsurl').value.trim()); });
+  $('fLink').addEventListener('click', function () { toggleFault('fLink', 'link'); });
+  $('fGps').addEventListener('click', function () { toggleFault('fGps', 'gps'); });
+  $('fBatt').addEventListener('click', function () { toggleFault('fBatt', 'batt'); });
+  $('fReset').addEventListener('click', function () { simReset(); setStatus('Simulasi disetel ulang.', 'ok'); });
+  $('fov').addEventListener('input', function () { $('fovOut').textContent = this.value + '\u00b0'; });
+  $('btnFull').addEventListener('click', function () {
+    var el = document.documentElement;
+    if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(function () {});
+    else if (document.exitFullscreen) document.exitFullscreen();
+  });
+
+  /* ---------- gambar HUD ---------- */
+  function resize() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2); W = window.innerWidth; H = window.innerHeight;
+    cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', function () { setTimeout(resize, 200); });
+
+  function line(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+  function txt(s, x, y, o) {
+    o = o || {};
+    ctx.font = (o.w || '600') + ' ' + (o.s || fs) + 'px ' + FONT;
+    ctx.textAlign = o.a || 'left'; ctx.textBaseline = 'middle'; ctx.fillStyle = o.c || HUD; ctx.fillText(s, x, y);
+  }
+  function f(v, d, unit) { return (v == null || !isFinite(v)) ? '--' : Number(v).toFixed(d || 0) + (unit || ''); }
+  function angDiff(a, b) { return ((a - b + 540) % 360) - 180; }
+  function rad(d) { return d * Math.PI / 180; }
+
+  function drawSky() {
+    ctx.save();
+    ctx.translate(cx, cy); ctx.rotate(-rad(D.roll)); ctx.translate(0, D.pitch * ppd);
+    var big = Math.max(W, H) * 3;
+    var sky = ctx.createLinearGradient(0, -big, 0, 0); sky.addColorStop(0, '#143e6b'); sky.addColorStop(1, '#79b4de');
+    ctx.fillStyle = sky; ctx.fillRect(-big, -big, big * 2, big);
+    var gr = ctx.createLinearGradient(0, 0, 0, big * 0.4); gr.addColorStop(0, '#5f7040'); gr.addColorStop(1, '#2a371d');
+    ctx.fillStyle = gr; ctx.fillRect(-big, 0, big * 2, big);
+    ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = 1;
+    for (var h = -90; h <= 90; h += 10) {
+      var dh = angDiff(Math.round(D.yaw / 10) * 10 + h, D.yaw), x0 = dh * ppd;
+      line(x0, 0, x0 * 3.2, H * 2);
+    }
+    for (var i = 1; i < 12; i++) { var yy = i * i * 5; line(-big, yy, big, yy); }
+    ctx.restore();
+  }
+
+  function ladder() {
+    ctx.save();
+    ctx.beginPath(); ctx.rect(W * 0.2, H * 0.17, W * 0.6, H * 0.66); ctx.clip();
+    ctx.translate(cx, cy); ctx.rotate(-rad(D.roll)); ctx.translate(0, D.pitch * ppd);
+    ctx.strokeStyle = HUD; ctx.lineWidth = lw;
+    var gap = m * 0.09, L1 = m * 0.2, L2 = m * 0.1;
+    var pmin = Math.max(-90, Math.floor((D.pitch - 45) / 5) * 5), pmax = Math.min(90, Math.ceil((D.pitch + 45) / 5) * 5);
+    for (var p = pmin; p <= pmax; p += 5) {
+      var y = -p * ppd;
+      if (p === 0) { line(-W * 2, y, -gap, y); line(gap, y, W * 2, y); continue; }
+      var major = p % 10 === 0, len = major ? L1 : L2;
+      ctx.setLineDash(p < 0 ? [lw * 3, lw * 3] : []);
+      line(-gap - len, y, -gap, y); line(gap, y, gap + len, y);
+      ctx.setLineDash([]);
+      if (major) { var s = String(Math.abs(p)); txt(s, -gap - len - 6, y, { a: 'right' }); txt(s, gap + len + 6, y, { a: 'left' }); }
+    }
+    ctx.restore();
+  }
+
+  function symbol() {
+    ctx.strokeStyle = GOLD; ctx.fillStyle = GOLD; ctx.lineWidth = lw * 1.3;
+    var a = m * 0.1, b = m * 0.035, c = m * 0.022;
+    ctx.beginPath(); ctx.moveTo(cx - a, cy); ctx.lineTo(cx - b, cy); ctx.lineTo(cx - b, cy + c); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + a, cy); ctx.lineTo(cx + b, cy); ctx.lineTo(cx + b, cy + c); ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx, cy, lw * 1.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  function rollArc(hdgY) {
+    var r = Math.min(m * 0.34, cy - (hdgY + fs * 2.4));
+    if (r < 40) return;
+    ctx.strokeStyle = HUD; ctx.lineWidth = lw;
+    ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2 - rad(60), -Math.PI / 2 + rad(60)); ctx.stroke();
+    var ticks = [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60];
+    for (var i = 0; i < ticks.length; i++) {
+      var a = rad(ticks[i]), len = (ticks[i] % 30 === 0) ? fs * 0.8 : fs * 0.5;
+      line(cx + r * Math.sin(a), cy - r * Math.cos(a), cx + (r - len) * Math.sin(a), cy - (r - len) * Math.cos(a));
+    }
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(-rad(D.roll));
+    ctx.fillStyle = HUD; ctx.beginPath(); ctx.moveTo(0, -r + 2); ctx.lineTo(-fs * 0.45, -r + fs + 2); ctx.lineTo(fs * 0.45, -r + fs + 2); ctx.closePath(); ctx.fill();
+    ctx.restore();
+    ctx.fillStyle = GOLD; ctx.beginPath(); ctx.moveTo(cx, cy - r - 2); ctx.lineTo(cx - fs * 0.4, cy - r - 2 - fs * 0.8); ctx.lineTo(cx + fs * 0.4, cy - r - 2 - fs * 0.8); ctx.closePath(); ctx.fill();
+  }
+
+  function headingTape(hdgY) {
+    var h = D.yaw, tw = Math.min(W * 0.5, 520), x0 = cx - tw / 2, pxd = tw / 60;
+    ctx.save(); ctx.beginPath(); ctx.rect(x0, hdgY - fs * 1.6, tw, fs * 3); ctx.clip();
+    ctx.strokeStyle = HUD; ctx.lineWidth = lw;
+    for (var d = Math.ceil(h - 30); d <= Math.floor(h + 30); d++) {
+      if (d % 5 !== 0) continue;
+      var x = cx + (d - h) * pxd, major = d % 10 === 0;
+      line(x, hdgY, x, hdgY + (major ? fs * 0.7 : fs * 0.4));
+      if (major) {
+        var n = ((d % 360) + 360) % 360;
+        var lab = n === 0 ? 'N' : n === 90 ? 'E' : n === 180 ? 'S' : n === 270 ? 'W' : String(n).padStart(3, '0');
+        txt(lab, x, hdgY - fs * 0.7, { a: 'center' });
+      }
+    }
+    ctx.restore();
+    function marker(brg, col, ch) {
+      if (brg == null || !isFinite(brg)) return;
+      var dd = Math.max(-30, Math.min(30, angDiff(brg, h))), x = cx + dd * pxd, y = hdgY + fs * 1.15;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y - fs * 0.45); ctx.lineTo(x + fs * 0.4, y); ctx.lineTo(x, y + fs * 0.45); ctx.lineTo(x - fs * 0.4, y); ctx.closePath(); ctx.fill();
+      txt(ch, x, y + fs * 1.05, { a: 'center', c: col, s: fs * 0.8 });
+    }
+    marker(T.homeBrg, GOLD, 'H'); marker(T.wpBrg, WHITE, 'W');
+    var bw = fs * 3.6, bh = fs * 1.6, by = hdgY - fs * 0.7;
+    ctx.fillStyle = INK; ctx.fillRect(cx - bw / 2, by - bh / 2, bw, bh);
+    ctx.strokeStyle = HUD; ctx.lineWidth = lw * 0.8; ctx.strokeRect(cx - bw / 2, by - bh / 2, bw, bh);
+    txt(String(Math.round(((h % 360) + 360) % 360)).padStart(3, '0'), cx, by, { a: 'center', c: WHITE });
+  }
+
+  function vTape(side, val, range, step, majorEvery, unit) {
+    var tapeH = Math.min(H * 0.42, 300), tw = fs * 3.4, left = Math.max(14, W * 0.05);
+    var xe = side < 0 ? left + tw : W - left - tw, dir = side < 0 ? -1 : 1;
+    var top = cy - tapeH / 2, bot = cy + tapeH / 2, ppu = tapeH / (2 * range);
+    ctx.strokeStyle = HUD; ctx.lineWidth = lw; line(xe, top, xe, bot);
+    txt(unit, xe + dir * -fs * 0.1 + (side < 0 ? -tw / 2 : tw / 2), top - fs * 0.9, { a: 'center', s: fs * 0.85 });
+    if (val != null && isFinite(val)) {
+      ctx.save(); ctx.beginPath(); ctx.rect(Math.min(xe, xe + dir * tw), top, tw, tapeH); ctx.clip();
+      var v0 = Math.ceil((val - range) / step) * step;
+      for (var v = v0; v <= val + range; v += step) {
+        var y = cy - (v - val) * ppu, major = Math.round(v / step) % majorEvery === 0;
+        line(xe, y, xe + dir * (major ? fs * 0.7 : fs * 0.4), y);
+        if (major) txt(String(Math.round(v)), xe + dir * fs * 0.95, y, { a: side < 0 ? 'right' : 'left', s: fs * 0.9 });
+      }
+      ctx.restore();
+    }
+    var bw = tw * 0.92, bh = fs * 1.7, bx = side < 0 ? xe - bw : xe;
+    ctx.fillStyle = INK; ctx.fillRect(bx, cy - bh / 2, bw, bh);
+    ctx.strokeStyle = HUD; ctx.lineWidth = lw * 0.8; ctx.strokeRect(bx, cy - bh / 2, bw, bh);
+    ctx.fillStyle = HUD; ctx.beginPath();
+    ctx.moveTo(xe, cy); ctx.lineTo(xe + dir * -fs * 0.5, cy - fs * 0.4); ctx.lineTo(xe + dir * -fs * 0.5, cy + fs * 0.4); ctx.closePath(); ctx.fill();
+    txt(f(val, 0), bx + bw / 2, cy, { a: 'center', c: WHITE, s: fs * 1.05 });
+  }
+
+  function info(now) {
+    var pad = Math.max(14, W * 0.04), lh = fs * 1.4, yb = H - 18;
+    var y = yb, bw = fs * 7, bh = fs * 0.6, pct = T.pct;
+    ctx.strokeStyle = HUD; ctx.lineWidth = lw * 0.8; ctx.strokeRect(pad, y - bh, bw, bh);
+    if (pct != null) { ctx.fillStyle = pct < 15 ? RED : pct < 30 ? AMB : HUD; ctx.fillRect(pad + 1, y - bh + 1, Math.max(0, (bw - 2) * pct / 100), bh - 2); }
+    txt(f(pct, 0, '%'), pad + bw + 8, y - bh / 2, {});
+    y -= lh + bh * 0.4; txt(f(T.volt, 2) + ' V   ' + f(T.amp, 1) + ' A', pad, y, { c: WHITE });
+    y -= lh; txt('Darat ' + f(T.gs, 1) + '   Udara ' + f(T.as, 1) + ' m/s', pad, y, { c: WHITE });
+
+    var xr = W - pad; y = yb - fs * 0.4;
+    txt('Rumah ' + f(T.homeDist, 0) + ' m   WP ' + f(T.wpDist, 0) + ' m', xr, y, { a: 'right', c: WHITE });
+    y -= lh; txt('Sat ' + f(T.sats, 0) + '   RSSI ' + f(T.rssi, 0, '%'), xr, y, { a: 'right', c: WHITE });
+    y -= lh; txt('VS ' + f(T.vs, 1) + ' m/s', xr, y, { a: 'right', c: WHITE });
+
+    txt(String(T.mode), cx, yb - fs * 0.8, { a: 'center', s: fs * 1.7 });
+    txt(T.armed ? 'Armed' : 'Disarmed', cx, yb - fs * 2.6, { a: 'center', c: T.armed ? AMB : WHITE, s: fs * 0.95 });
+    if (T.timeInAir != null) {
+      var s = Math.floor(T.timeInAir), mm = Math.floor(s / 60), ss = String(s % 60).padStart(2, '0');
+      txt('Terbang ' + mm + ':' + ss, cx, yb - fs * 4.1, { a: 'center', c: WHITE, s: fs * 0.85 });
+    }
+  }
+
+  function chips(now) {
+    var pad = Math.max(14, W * 0.04);
+    txt('Optik: ' + optikLabel, pad, 18, { s: fs * 0.85, c: '#cfe6ff' });
+    txt('Telemetri: ' + telLabel, pad, 18 + fs * 1.2, { s: fs * 0.85, c: '#cfe6ff' });
+    var age = lastRx ? now - lastRx : Infinity;
+    var lat = latencyMs != null ? 'Latensi ' + Math.round(latencyMs) + ' ms'
+            : (isFinite(age) ? 'Umur data ' + Math.round(age) + ' ms' : 'Belum ada data');
+    var x = W - 64;
+    txt(linkKind, x, 18, { a: 'right', s: fs * 0.85, c: '#cfe6ff' });
+    txt(lat, x, 18 + fs * 1.2, { a: 'right', s: fs * 0.85, c: age > 1500 ? AMB : '#cfe6ff' });
+  }
+
+  function battSlope(now) {
+    if (now - vhT > 500 && T.volt != null && lastRx && now - lastRx < 1500) {
+      vhT = now; vh.push({ t: now, v: T.volt });
+      while (vh.length && now - vh[0].t > 8000) vh.shift();
+    }
+    if (vh.length > 6) { var a = vh[0], b = vh[vh.length - 1]; return (b.v - a.v) / ((b.t - a.t) / 1000); }
+    return 0;
+  }
+
+  function warnings(now) {
+    var list = [], age = lastRx ? now - lastRx : Infinity, blink = Math.floor(now / 450) % 2 === 0;
+    if (!lastRx) list.push({ t: 'Menunggu data telemetri', c: AMB });
+    else if (age > 5000) { if (blink) list.push({ t: 'Link hilang', c: RED }); }
+    else if (age > 1500) list.push({ t: 'Data lama', c: AMB });
+    if (T.sats != null) { if (T.sats === 0) list.push({ t: 'GPS hilang', c: RED }); else if (T.sats < 6) list.push({ t: 'GPS lemah', c: AMB }); }
+    if (T.pct != null) { if (T.pct < 10) list.push({ t: 'Baterai kritis', c: RED }); else if (T.pct < 25) list.push({ t: 'Baterai rendah', c: AMB }); }
+    if (T.rssi != null && T.rssi < 20) list.push({ t: 'Sinyal RC lemah', c: AMB });
+    var s = battSlope(now);
+    if (s < -0.04 && T.volt != null && lastRx && age < 1500) list.push({ t: 'Tegangan turun cepat (' + s.toFixed(2) + ' V/s)', c: AMB });
+    var y = cy + m * 0.2;
+    for (var i = 0; i < list.length; i++) {
+      ctx.font = '700 ' + (fs * 1.1) + 'px ' + FONT;
+      var w = ctx.measureText(list[i].t).width + fs * 1.4, h = fs * 1.8;
+      ctx.fillStyle = INK; ctx.fillRect(cx - w / 2, y - h / 2, w, h);
+      ctx.strokeStyle = list[i].c; ctx.lineWidth = lw; ctx.strokeRect(cx - w / 2, y - h / 2, w, h);
+      txt(list[i].t, cx, y, { a: 'center', c: list[i].c, s: fs * 1.1, w: '700' });
+      y += h + 6;
+    }
+  }
+
+  function draw(now) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    m = Math.min(W, H); fs = Math.max(11, Math.min(18, m / 30)); lw = Math.max(1.5, m / 360);
+    cx = W / 2; cy = H / 2; ppd = H / (+$('fov').value || 50);
+    ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
+    if (bg === 'sim') drawSky();
+    ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    var hdgY = 14 + fs * 2.9;
+    ladder(); symbol(); rollArc(hdgY); headingTape(hdgY);
+    var sp = (T.as != null) ? T.as : T.gs;
+    vTape(-1, sp, 10, 1, 5, 'm/s'); vTape(1, T.alt, 40, 5, 4, 'm');
+    info(now); chips(now); warnings(now);
+  }
+
+  function smooth() {
+    var k = 0.4;
+    if (isFinite(T.roll)) D.roll += (T.roll - D.roll) * k;
+    if (isFinite(T.pitch)) D.pitch += (T.pitch - D.pitch) * k;
+    if (isFinite(T.yaw)) D.yaw = (((D.yaw + angDiff(T.yaw, D.yaw) * k) % 360) + 360) % 360;
+  }
+
+  function frame(now) {
+    if (tel === 'sim') simStep(now);
+    smooth(); draw(now);
+    requestAnimationFrame(frame);
+  }
+
+  resize(); showRows(); setBg('sim', 'Latar simulasi');
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
