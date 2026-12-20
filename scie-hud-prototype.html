@@ -46,11 +46,17 @@
     outline: 3px solid #ffb020; outline-offset: 2px; }
 
   #panel { position: fixed; top: 0; right: 0; bottom: 0; width: min(390px, 94vw); z-index: 30;
-    background: var(--panel); color: var(--panel-text); overflow-y: auto; padding: 16px 16px 28px;
-    transform: translateX(105%); transition: transform .22s ease; border-left: 1px solid var(--panel-line);
-    padding-top: max(16px, env(safe-area-inset-top)); }
-  #panel.open { transform: none; }
-  @media (prefers-reduced-motion: reduce) { #panel { transition: none; } }
+    background: var(--panel); color: var(--panel-text); overflow-y: auto; padding: 0 16px 28px;
+    transform: translateX(105%); visibility: hidden; transition: transform .22s ease, visibility 0s linear .22s;
+    border-left: 1px solid var(--panel-line); }
+  #panel.open { transform: none; visibility: visible; transition: transform .22s ease; }
+  #panel .bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between;
+    gap: 12px; background: var(--panel); padding: max(14px, env(safe-area-inset-top)) 0 10px; margin-bottom: 4px;
+    border-bottom: 1px solid var(--panel-line); }
+  #panel .bar h1 { margin: 0; }
+  #panel .bar button { min-width: 88px; min-height: 44px; font-size: 15px; }
+  #scrim { position: fixed; inset: 0; z-index: 25; background: rgba(0, 0, 0, .35); }
+  @media (prefers-reduced-motion: reduce) { #panel, #panel.open { transition: none; } }
   #panel h1 { font-size: 18px; margin: 0 0 2px; letter-spacing: .01em; }
   #panel .sub { margin: 0 0 14px; color: var(--panel-muted); font-size: 13px; line-height: 1.4; }
   #panel section { border-top: 1px solid var(--panel-line); padding: 12px 0 6px; }
@@ -88,8 +94,9 @@
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
 </button>
 
+<div id="scrim" hidden></div>
 <aside id="panel" aria-label="Kontrol HUD">
-  <h1>HUD terpadu</h1>
+  <div class="bar"><h1>HUD terpadu</h1><button class="b primary" id="btnClose" type="button">Tutup</button></div>
   <p class="sub">Prototipe GCS SCIE: gambar dari kamera apa pun, telemetri dari simulasi, sensor HP, atau Edge Bridge.</p>
 
   <section>
@@ -410,11 +417,17 @@
     document.querySelectorAll('[data-optik]').forEach(function (el) { el.hidden = el.getAttribute('data-optik') !== o; });
     document.querySelectorAll('[data-tel]').forEach(function (el) { el.hidden = el.getAttribute('data-tel') !== t; });
   }
-  $('toggle').addEventListener('click', function () {
-    var open = $('panel').classList.toggle('open');
+  function setPanel(open) {
+    $('panel').classList.toggle('open', open);
+    $('scrim').hidden = !open;
     $('toggle').setAttribute('aria-expanded', String(open));
     $('toggle').setAttribute('aria-label', open ? 'Tutup kontrol' : 'Buka kontrol');
-  });
+    if (open) $('btnClose').focus(); else $('toggle').focus();
+  }
+  $('toggle').addEventListener('click', function () { setPanel(!$('panel').classList.contains('open')); });
+  $('btnClose').addEventListener('click', function () { setPanel(false); });
+  $('scrim').addEventListener('click', function () { setPanel(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setPanel(false); });
   $('optik').addEventListener('change', function () {
     var v = this.value; showRows();
     if (v === 'sim') { stopVideo(); setBg('sim', 'Latar simulasi'); setStatus('Latar simulasi aktif.', 'ok'); }
@@ -484,9 +497,10 @@
     ctx.restore();
   }
 
-  function ladder() {
+  function ladder(hdgY) {
     ctx.save();
-    ctx.beginPath(); ctx.rect(W * 0.2, H * 0.17, W * 0.6, H * 0.66); ctx.clip();
+    var ct = Math.max(H * 0.17, hdgY + fs * 2.6);
+    ctx.beginPath(); ctx.rect(W * 0.2, ct, W * 0.6, H * 0.83 - ct); ctx.clip();
     ctx.translate(cx, cy); ctx.rotate(-rad(D.roll)); ctx.translate(0, D.pitch * ppd);
     ctx.strokeStyle = HUD; ctx.lineWidth = lw;
     var gap = m * 0.09, L1 = m * 0.2, L2 = m * 0.1;
@@ -586,18 +600,19 @@
     if (pct != null) { ctx.fillStyle = pct < 15 ? RED : pct < 30 ? AMB : HUD; ctx.fillRect(pad + 1, y - bh + 1, Math.max(0, (bw - 2) * pct / 100), bh - 2); }
     txt(f(pct, 0, '%'), pad + bw + 8, y - bh / 2, {});
     y -= lh + bh * 0.4; txt(f(T.volt, 2) + ' V   ' + f(T.amp, 1) + ' A', pad, y, { c: WHITE });
-    y -= lh; txt('Darat ' + f(T.gs, 1) + '   Udara ' + f(T.as, 1) + ' m/s', pad, y, { c: WHITE });
+    y -= lh; txt('GS ' + f(T.gs, 1) + '   AS ' + f(T.as, 1) + ' m/s', pad, y, { c: WHITE });
 
     var xr = W - pad; y = yb - fs * 0.4;
-    txt('Rumah ' + f(T.homeDist, 0) + ' m   WP ' + f(T.wpDist, 0) + ' m', xr, y, { a: 'right', c: WHITE });
+    txt('Home ' + f(T.homeDist, 0) + ' m   WP ' + f(T.wpDist, 0) + ' m', xr, y, { a: 'right', c: WHITE });
     y -= lh; txt('Sat ' + f(T.sats, 0) + '   RSSI ' + f(T.rssi, 0, '%'), xr, y, { a: 'right', c: WHITE });
     y -= lh; txt('VS ' + f(T.vs, 1) + ' m/s', xr, y, { a: 'right', c: WHITE });
 
-    txt(String(T.mode), cx, yb - fs * 0.8, { a: 'center', s: fs * 1.7 });
-    txt(T.armed ? 'Armed' : 'Disarmed', cx, yb - fs * 2.6, { a: 'center', c: T.armed ? AMB : WHITE, s: fs * 0.95 });
+    var narrow = W < 640, base = narrow ? yb - lh * 3.6 : yb - fs * 0.8;
+    txt(String(T.mode), cx, base, { a: 'center', s: fs * 1.7 });
+    txt(T.armed ? 'Armed' : 'Disarmed', cx, base - fs * 1.8, { a: 'center', c: T.armed ? AMB : WHITE, s: fs * 0.95 });
     if (T.timeInAir != null) {
       var s = Math.floor(T.timeInAir), mm = Math.floor(s / 60), ss = String(s % 60).padStart(2, '0');
-      txt('Terbang ' + mm + ':' + ss, cx, yb - fs * 4.1, { a: 'center', c: WHITE, s: fs * 0.85 });
+      txt('Terbang ' + mm + ':' + ss, cx, base - fs * 3.3, { a: 'center', c: WHITE, s: fs * 0.85 });
     }
   }
 
@@ -605,7 +620,7 @@
     var pad = Math.max(14, W * 0.04);
     txt('Optik: ' + optikLabel, pad, 18, { s: fs * 0.85, c: '#cfe6ff' });
     txt('Telemetri: ' + telLabel, pad, 18 + fs * 1.2, { s: fs * 0.85, c: '#cfe6ff' });
-    var age = lastRx ? now - lastRx : Infinity;
+    var age = lastRx ? Math.max(0, now - lastRx) : Infinity;
     var lat = latencyMs != null ? 'Latensi ' + Math.round(latencyMs) + ' ms'
             : (isFinite(age) ? 'Umur data ' + Math.round(age) + ' ms' : 'Belum ada data');
     var x = W - 64;
@@ -623,7 +638,7 @@
   }
 
   function warnings(now) {
-    var list = [], age = lastRx ? now - lastRx : Infinity, blink = Math.floor(now / 450) % 2 === 0;
+    var list = [], age = lastRx ? Math.max(0, now - lastRx) : Infinity, blink = Math.floor(now / 450) % 2 === 0;
     if (!lastRx) list.push({ t: 'Menunggu data telemetri', c: AMB });
     else if (age > 5000) { if (blink) list.push({ t: 'Link hilang', c: RED }); }
     else if (age > 1500) list.push({ t: 'Data lama', c: AMB });
@@ -651,8 +666,8 @@
     ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0;
     if (bg === 'sim') drawSky();
     ctx.shadowColor = 'rgba(0,0,0,.85)'; ctx.shadowBlur = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    var hdgY = 14 + fs * 2.9;
-    ladder(); symbol(); rollArc(hdgY); headingTape(hdgY);
+    var hdgY = 22 + fs * 4.0;
+    ladder(hdgY); symbol(); rollArc(hdgY); headingTape(hdgY);
     var sp = (T.as != null) ? T.as : T.gs;
     vTape(-1, sp, 10, 1, 5, 'm/s'); vTape(1, T.alt, 40, 5, 4, 'm');
     info(now); chips(now); warnings(now);
@@ -666,6 +681,7 @@
   }
 
   function frame(now) {
+    now = performance.now();
     if (tel === 'sim') simStep(now);
     smooth(); draw(now);
     requestAnimationFrame(frame);
