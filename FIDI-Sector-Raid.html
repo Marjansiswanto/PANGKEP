@@ -1,262 +1,1458 @@
+```html
 <!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>FIDI Sector Raid — Sample Gameplay Demo</title>
+  <title>FIDI-Sector-Raid | Tactical Extraction Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { --bg:#050A14; --cyan:#00D9FF; --blue:#008CFF; --amber:#FFD54F; --panel:rgba(5,10,20,0.82); }
-    * { box-sizing:border-box; user-select:none; -webkit-tap-highlight-color:transparent; }
-    html,body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:var(--bg); color:#E6F4FF; font-family:Inter,system-ui,sans-serif; }
-    canvas { display:block; width:100%; height:100%; }
-    .hud-top { position:fixed; top:10px; left:12px; right:12px; display:flex; justify-content:space-between; gap:8px; pointer-events:none; font-size:12px; }
-    .chip { background:var(--panel); border:1px solid rgba(0,217,255,0.35); padding:6px 10px; border-radius:6px; backdrop-filter:blur(6px); }
-    .reticle { position:fixed; left:50%; top:50%; width:24px; height:24px; transform:translate(-50%,-50%); pointer-events:none; }
-    .reticle::before,.reticle::after { content:""; position:absolute; background:var(--cyan); }
-    .reticle::before { left:11px; top:0; width:2px; height:24px; }
-    .reticle::after { top:11px; left:0; height:2px; width:24px; }
-    .controls { position:fixed; left:12px; right:12px; bottom:12px; display:flex; justify-content:space-between; align-items:flex-end; gap:12px; }
-    .pad { display:grid; grid-template-columns:repeat(3,56px); gap:6px; }
-    .actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; max-width:52vw; }
-    button { background:var(--panel); color:#E6F4FF; border:1px solid var(--blue); border-radius:8px; padding:12px 14px; font-weight:600; font-size:12px; }
-    button.fire { background:var(--amber); color:#050A14; border-color:var(--amber); padding:14px 20px; }
-    button.active { border-color:var(--cyan); box-shadow:0 0 10px rgba(0,217,255,0.4); }
-    .banner { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(5,10,20,0.88); }
-    .banner.show { display:flex; }
-    .card { width:min(420px,90vw); background:#091326; border:1px solid var(--cyan); border-radius:12px; padding:20px; text-align:center; }
+    :root {
+      --bg-dark: #0C1015;
+      --bg-panel: #182028;
+      --amber: #FF8A00;
+      --cyan: #00D9FF;
+      --red: #FF3B30;
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: #F1F5F9;
+      font-family: 'Inter', sans-serif;
+    }
+    .font-tac {
+      font-family: 'Chakra Petch', sans-serif;
+    }
+    .glass-panel {
+      background: rgba(12, 16, 21, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(8px);
+    }
+    .amber-glow {
+      box-shadow: 0 0 24px rgba(255, 138, 0, 0.45), inset 0 0 12px rgba(255, 255, 255, 0.2);
+    }
+    .scanline {
+      background: linear-gradient(
+        to bottom,
+        rgba(255,255,255,0),
+        rgba(255,255,255,0) 50%,
+        rgba(0,0,0,0.18) 50%,
+        rgba(0,0,0,0.18)
+      );
+      background-size: 100% 4px;
+      pointer-events: none;
+    }
+    @keyframes pulseAmber {
+      0%, 100% { box-shadow: 0 0 16px rgba(255,138,0,0.4); }
+      50% { box-shadow: 0 0 32px rgba(255,138,0,0.85); }
+    }
+    .btn-deploy {
+      animation: pulseAmber 2.2s infinite ease-in-out;
+    }
+    @keyframes driftSmoke {
+      0% { transform: translateX(-10%) translateY(0) scale(1); opacity: 0.25; }
+      50% { transform: translateX(8%) translateY(-12px) scale(1.1); opacity: 0.42; }
+      100% { transform: translateX(-10%) translateY(0) scale(1); opacity: 0.25; }
+    }
+    .smoke-layer {
+      animation: driftSmoke 14s infinite ease-in-out;
+    }
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      z-index: 30;
+      transition: transform 0.12s ease, opacity 0.12s ease;
+    }
+    .hitmarker {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 28px;
+      height: 28px;
+      transform: translate(-50%, -50%) scale(1.2);
+      pointer-events: none;
+      z-index: 35;
+      opacity: 0;
+      transition: opacity 0.08s ease;
+    }
+    .damage-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 25;
+      background: radial-gradient(circle, transparent 48%, rgba(255, 59, 48, 0.65) 100%);
+      opacity: 0;
+      transition: opacity 0.18s ease;
+    }
+    .thermal-vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 24;
+      background: radial-gradient(circle, transparent 58%, rgba(255, 138, 0, 0.42) 100%);
+      opacity: 0;
+      transition: opacity 0.4s ease;
+    }
+    .joystick-base {
+      touch-action: none;
+    }
+    .portrait-warning {
+      display: none;
+    }
+    @media (orientation: portrait) and (max-width: 768px) {
+      .portrait-warning {
+        display: flex;
+      }
+    }
+    /* Body zone states */
+    .zone-ok { fill: rgba(241, 245, 249, 0.88); transition: fill 0.2s; }
+    .zone-warn { fill: #FF8A00; transition: fill 0.2s; }
+    .zone-crit { fill: #FF3B30; transition: fill 0.2s; }
   </style>
 </head>
-<body>
-  <canvas id="c"></canvas>
-  <div class="reticle"></div>
+<body class="bg-[#0C1015] text-slate-100">
 
-  <div class="hud-top">
-    <div class="chip" id="hudLeft">HP 100 | ARM 80 | MAG 30 (AP) | LOOT 0</div>
-    <div class="chip" id="hudRight">PANGKEP QUARRY N-02 | G2 | 39.4°C [NOMINAL]</div>
+  <!-- Portrait Hint for Mobile -->
+  <div class="portrait-warning fixed inset-0 z-[100] bg-[#0C1015]/95 flex-col items-center justify-center p-6 text-center">
+    <svg class="w-16 h-16 text-[#FF8A00] mb-4 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+      <rect x="4" y="6" width="16" height="12" rx="2" />
+      <path d="M12 2v2M12 20v2M2 12h2M20 12h2" />
+    </svg>
+    <h2 class="font-tac text-xl font-bold tracking-widest text-white">ROTATE DEVICE TO LANDSCAPE</h2>
+    <p class="text-slate-400 text-sm mt-2">FIDI-Sector-Raid dirancang untuk rasio 16:9 penuh.</p>
   </div>
 
-  <div class="controls">
-    <div class="pad">
-      <div></div><button id="btnFwd">W</button><div></div>
-      <button id="btnLeft">A</button><button id="btnBack">S</button><button id="btnRight">D</button>
+  <!-- =========================================================
+       SCREEN 1: LOBBY / OPERATOR SCREEN
+  ========================================================== -->
+  <div id="screen-lobby" class="fixed inset-0 z-50 overflow-hidden bg-[#0C1015]">
+    <!-- Atmospheric Field Combat Canvas Background -->
+    <canvas id="lobby-canvas" class="absolute inset-0 w-full h-full"></canvas>
+
+    <!-- Drifting Smoke & Gradient Depth -->
+    <div class="absolute inset-0 bg-gradient-to-r from-[#0C1015]/90 via-[#0C1015]/35 to-[#0C1015]/75 pointer-events-none"></div>
+    <div class="absolute inset-0 bg-gradient-to-t from-[#0C1015] via-transparent to-[#0C1015]/70 pointer-events-none"></div>
+    <div class="smoke-layer absolute -bottom-16 -left-16 w-[130%] h-64 bg-gradient-to-t from-slate-800/40 via-slate-600/15 to-transparent blur-2xl pointer-events-none"></div>
+    <div class="scanline absolute inset-0 opacity-40"></div>
+
+    <!-- Top Bar -->
+    <div class="relative z-10 flex items-center justify-between px-4 sm:px-6 py-3 border-b border-white/10 glass-panel">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-md bg-[#182028] border border-[#FF8A00]/60 flex items-center justify-center">
+          <span class="font-tac font-bold text-[#FF8A00] text-sm">FS</span>
+        </div>
+        <div>
+          <div class="font-tac text-sm sm:text-base font-bold tracking-widest text-white leading-none">FIDI-SECTOR-RAID</div>
+          <div class="text-[10px] sm:text-xs text-slate-400 tracking-wider mt-0.5">OPERATOR: <span class="text-[#00D9FF] font-semibold">RAIDER-02</span> • LVL 12</div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3 sm:gap-5">
+        <div class="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded bg-[#182028]/90 border border-white/10">
+          <span class="text-[10px] text-slate-400 tracking-wider">CREDITS</span>
+          <span id="lobby-credits" class="font-tac font-bold text-[#FF8A00] text-sm">124,500</span>
+        </div>
+        <div class="flex items-center gap-2 px-2.5 sm:px-3 py-1.5 rounded bg-[#182028]/90 border border-emerald-500/40">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span class="text-[10px] text-slate-300 tracking-wider">THERMAL</span>
+          <span id="lobby-temp" class="font-tac font-bold text-emerald-400 text-xs sm:text-sm">37.8°C</span>
+        </div>
+      </div>
     </div>
-    <div class="actions">
-      <button id="btnFire" class="fire">FIRE</button>
-      <button id="btnReload">RELOAD</button>
-      <button id="btnMed">MEDKIT</button>
-      <button id="btnAmmo">AMMO</button>
-      <button id="btnTemp">SIM >42°C</button>
+
+    <!-- Main Lobby Layout -->
+    <div class="relative z-10 h-[calc(100%-58px)] flex flex-col justify-between p-4 sm:p-6">
+      <div class="flex items-start justify-between gap-4">
+        <!-- Left Vertical Menu -->
+        <div class="flex flex-col gap-2.5 w-44 sm:w-56">
+          <button onclick="openLobbyTab('loadout')" id="tab-loadout" class="lobby-tab text-left px-4 py-3 rounded-lg glass-panel border-l-4 border-l-[#FF8A00] hover:bg-white/10 transition flex items-center justify-between">
+            <div>
+              <div class="font-tac font-bold text-sm tracking-widest text-white">LOADOUT</div>
+              <div id="lobby-ammo-label" class="text-[10px] text-[#FF8A00] tracking-wider">AMMO: AP (35 PEN)</div>
+            </div>
+            <span class="text-xs text-slate-400">▶</span>
+          </button>
+
+          <button onclick="openLobbyTab('missions')" id="tab-missions" class="lobby-tab text-left px-4 py-3 rounded-lg glass-panel border-l-4 border-l-transparent hover:bg-white/10 transition flex items-center justify-between">
+            <div>
+              <div class="font-tac font-bold text-sm tracking-widest text-white">MISSIONS</div>
+              <div class="text-[10px] text-[#00D9FF] tracking-wider">PANGKEP QUARRY N-02</div>
+            </div>
+            <span class="text-xs text-slate-400">▶</span>
+          </button>
+
+          <button onclick="openLobbyTab('armory')" id="tab-armory" class="lobby-tab text-left px-4 py-3 rounded-lg glass-panel border-l-4 border-l-transparent hover:bg-white/10 transition flex items-center justify-between">
+            <div>
+              <div class="font-tac font-bold text-sm tracking-widest text-white">ARMORY</div>
+              <div class="text-[10px] text-slate-400 tracking-wider">MK-18 MOD • RIG T3</div>
+            </div>
+            <span class="text-xs text-slate-400">▶</span>
+          </button>
+
+          <!-- Context Panel -->
+          <div id="lobby-detail-panel" class="mt-1 p-3 rounded-lg glass-panel text-xs space-y-2">
+            <!-- Filled by JS -->
+          </div>
+        </div>
+
+        <!-- Right Tactical Badge -->
+        <div class="hidden md:flex flex-col items-end text-right gap-2">
+          <div class="glass-panel px-4 py-2 rounded-lg border-r-4 border-r-[#00D9FF]">
+            <div class="text-[10px] text-slate-400 tracking-widest">ACTIVE SECTOR</div>
+            <div class="font-tac font-bold text-base text-white tracking-wider">PANGKEP_QUARRY_N02</div>
+            <div class="text-[10px] text-[#00D9FF]">WEATHER: OVERCAST • VIS 120M</div>
+          </div>
+          <div class="glass-panel px-4 py-2 rounded-lg text-[11px] text-slate-300 max-w-xs">
+            <span class="text-[#FF3B30] font-semibold">WARNING:</span> Full loot loss on KIA. Secure cargo crates and reach <span class="text-[#00D9FF] font-semibold">EXFIL</span>.
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Bar -->
+      <div class="flex items-end justify-between gap-4">
+        <div class="glass-panel px-3.5 py-2 rounded-lg flex items-center gap-4 text-[10px] sm:text-xs text-slate-300">
+          <div><span class="text-slate-500">MODE</span> <span class="font-tac font-bold text-white ml-1">TACTICAL EXTRACTION</span></div>
+          <div class="hidden sm:block h-3 w-px bg-white/15"></div>
+          <div class="hidden sm:block"><span class="text-slate-500">GUARD</span> <span class="font-tac font-bold text-emerald-400 ml-1">ACTIVE (&gt;42°C)</span></div>
+        </div>
+
+        <button onclick="startLoading()" class="btn-deploy px-8 sm:px-12 py-3.5 sm:py-4 rounded-lg bg-gradient-to-r from-[#FF8A00] to-[#ff6b00] text-[#0C1015] font-tac font-extrabold text-lg sm:text-2xl tracking-[0.2em] hover:brightness-110 active:scale-95 transition">
+          DEPLOY
+        </button>
+      </div>
     </div>
   </div>
 
-  <div class="banner" id="endBanner">
-    <div class="card">
-      <h3 id="endTitle">RAID END</h3>
-      <p id="endDetail"></p>
-      <button id="btnRestart" class="fire">DEPLOY ULANG</button>
+  <!-- =========================================================
+       SCREEN 2: PRE-RAID LOADING SCREEN
+  ========================================================== -->
+  <div id="screen-loading" class="hidden fixed inset-0 z-50 bg-[#0C1015] flex-col justify-between p-6 sm:p-10">
+    <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(24,32,40,0.8)_0%,rgba(12,16,21,1)_100%)]"></div>
+    <div class="scanline absolute inset-0 opacity-30"></div>
+
+    <div class="relative z-10 flex justify-between items-start">
+      <div>
+        <div class="text-xs font-tac tracking-[0.3em] text-[#FF8A00]">INSERTION IN PROGRESS</div>
+        <h1 class="font-tac text-3xl sm:text-5xl font-bold tracking-wider text-white mt-1">PANGKEP_QUARRY_N02</h1>
+      </div>
+      <div class="glass-panel px-3 py-1.5 rounded text-xs font-tac text-[#00D9FF] tracking-widest">
+        T-MINUS DEPLOY
+      </div>
+    </div>
+
+    <div class="relative z-10 max-w-2xl space-y-3">
+      <div class="glass-panel p-4 rounded-lg border-l-4 border-l-[#00D9FF]">
+        <div class="font-tac text-xs tracking-widest text-[#00D9FF] mb-1">TACTICAL BRIEF</div>
+        <p class="text-sm text-slate-200 leading-relaxed">
+          Eliminate hostile patrols around the quarry perimeter, recover high-value <span class="text-[#FF8A00] font-semibold">Supply Crates</span>, and reach the cyan <span class="text-[#00D9FF] font-semibold">EXFIL Beacon</span> before timer expires.
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-3 text-xs text-slate-300">
+        <span class="px-2.5 py-1 rounded bg-[#182028] border border-white/10">WASD / Joystick: Move</span>
+        <span class="px-2.5 py-1 rounded bg-[#182028] border border-white/10">Drag / Mouse: Aim</span>
+        <span class="px-2.5 py-1 rounded bg-[#182028] border border-white/10">Space / Fire: Shoot</span>
+        <span class="px-2.5 py-1 rounded bg-[#182028] border border-white/10">R: Reload • E: Exfil/Loot</span>
+      </div>
+    </div>
+
+    <div class="relative z-10 space-y-2">
+      <div class="flex justify-between text-xs font-tac tracking-widest">
+        <span id="loading-status" class="text-slate-300">INITIALIZING 3D SECTOR GEOMETRY...</span>
+        <span id="loading-pct" class="text-[#FF8A00]">0%</span>
+      </div>
+      <div class="w-full h-2.5 bg-[#182028] rounded-full overflow-hidden border border-white/10">
+        <div id="loading-bar" class="h-full bg-gradient-to-r from-[#FF8A00] to-[#00D9FF] w-0 transition-all duration-150"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       SCREEN 3: IN-RAID 3D COMBAT GAMEPLAY
+  ========================================================== -->
+  <div id="screen-game" class="hidden fixed inset-0 z-40 bg-[#0C1015] overflow-hidden">
+    <!-- Three.js WebGL Mount -->
+    <div id="game-container" class="absolute inset-0 w-full h-full"></div>
+
+    <!-- Vignettes & Hit Feedback -->
+    <div id="damage-vignette" class="damage-vignette"></div>
+    <div id="thermal-vignette" class="thermal-vignette"></div>
+    <div id="muzzle-flash-overlay" class="fixed inset-0 pointer-events-none z-20 bg-[#FF8A00]/15 opacity-0 transition-opacity duration-75"></div>
+
+    <!-- Dynamic Crosshair -->
+    <div id="crosshair">
+      <svg width="34" height="34" viewBox="0 0 34 34" fill="none">
+        <line x1="17" y1="3" x2="17" y2="11" stroke="#00D9FF" stroke-width="1.8"/>
+        <line x1="17" y1="23" x2="17" y2="31" stroke="#00D9FF" stroke-width="1.8"/>
+        <line x1="3" y1="17" x2="11" y2="17" stroke="#00D9FF" stroke-width="1.8"/>
+        <line x1="23" y1="17" x2="31" y2="17" stroke="#00D9FF" stroke-width="1.8"/>
+        <circle cx="17" cy="17" r="1.5" fill="#FF8A00"/>
+      </svg>
+    </div>
+
+    <!-- Hitmarker -->
+    <div id="hitmarker" class="hitmarker">
+      <svg viewBox="0 0 28 28" fill="none" stroke="#FF3B30" stroke-width="2.5">
+        <path d="M5 5l6 6M23 5l-6 6M5 23l6-6M23 23l-6-6"/>
+      </svg>
+    </div>
+
+    <!-- Floating Damage / Event Toast -->
+    <div id="hud-toast" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-200 font-tac text-sm tracking-widest px-4 py-1 rounded bg-[#0C1015]/80 border border-[#FF8A00]/60 text-[#FF8A00]">
+      +LOOT ACQUIRED
+    </div>
+
+    <!-- TOP-LEFT: Timer + 4-Zone Body Silhouette -->
+    <div class="fixed top-3 left-3 z-30 flex items-start gap-2.5 pointer-events-none">
+      <div class="glass-panel rounded-lg p-2 flex flex-col items-center">
+        <svg id="body-diagram" width="38" height="64" viewBox="0 0 40 70">
+          <!-- HEAD -->
+          <circle id="zone-head" cx="20" cy="9" r="6" class="zone-ok" />
+          <!-- TORSO -->
+          <rect id="zone-torso" x="12" y="17" width="16" height="22" rx="3" class="zone-ok" />
+          <!-- ARMS -->
+          <rect id="zone-arms" x="4" y="18" width="6" height="20" rx="3" class="zone-ok" />
+          <rect id="zone-arms-r" x="30" y="18" width="6" height="20" rx="3" class="zone-ok" />
+          <!-- LEGS -->
+          <rect id="zone-legs" x="12" y="41" width="7" height="24" rx="3" class="zone-ok" />
+          <rect id="zone-legs-r" x="21" y="41" width="7" height="24" rx="3" class="zone-ok" />
+        </svg>
+        <div id="hud-hp-text" class="font-tac text-[10px] font-bold text-white mt-0.5">100 HP</div>
+      </div>
+
+      <div class="glass-panel rounded-lg px-3 py-2 space-y-1">
+        <div class="text-[9px] text-slate-400 tracking-widest leading-none">RAID TIMER</div>
+        <div id="hud-timer" class="font-tac text-lg font-bold text-white leading-none">33:00</div>
+        <div class="flex items-center gap-2 pt-0.5">
+          <span class="text-[9px] text-slate-400">KILLS</span>
+          <span id="hud-kills" class="font-tac text-xs font-bold text-[#FF8A00]">0</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOP-CENTER: Compass Bearing Strip -->
+    <div class="fixed top-3 left-1/2 -translate-x-1/2 z-30 pointer-events-none flex flex-col items-center gap-1">
+      <div class="glass-panel rounded-full px-4 py-1 flex items-center gap-3 font-tac text-xs tracking-widest">
+        <span id="compass-left" class="text-slate-400 w-6 text-center">NW</span>
+        <span id="compass-deg" class="text-white font-bold text-sm w-10 text-center">000°</span>
+        <span id="compass-right" class="text-slate-400 w-6 text-center">NE</span>
+      </div>
+      <div id="exfil-indicator" class="font-tac text-[10px] tracking-widest px-2.5 py-0.5 rounded bg-[#00D9FF]/20 border border-[#00D9FF]/60 text-[#00D9FF]">
+        EXFIL • 45m
+      </div>
+    </div>
+
+    <!-- TOP-RIGHT: Circular Minimap Radar + ThermalGuard -->
+    <div class="fixed top-3 right-3 z-30 flex items-start gap-2.5">
+      <div class="glass-panel rounded-lg px-2.5 py-1.5 text-right pointer-events-none">
+        <div class="text-[9px] text-slate-400 tracking-wider">THERMAL GUARD</div>
+        <div id="hud-temp" class="font-tac text-xs font-bold text-emerald-400">38.1°C</div>
+        <div id="hud-temp-status" class="text-[8px] font-tac tracking-widest text-emerald-400">NOMINAL</div>
+      </div>
+      <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-full glass-panel border-2 border-[#00D9FF]/40 overflow-hidden pointer-events-none">
+        <canvas id="minimap-canvas" width="112" height="112" class="w-full h-full"></canvas>
+      </div>
+    </div>
+
+    <!-- BOTTOM-LEFT: Virtual Joystick + Search/Loot Value -->
+    <div class="fixed bottom-4 left-4 z-30 flex items-end gap-4">
+      <div id="joystick-zone" class="joystick-base relative w-28 h-28 sm:w-32 sm:h-32 rounded-full glass-panel border border-white/20 flex items-center justify-center">
+        <div id="joystick-knob" class="w-12 h-12 rounded-full bg-white/20 border border-[#00D9FF]/70 pointer-events-none"></div>
+      </div>
+
+      <div class="glass-panel rounded-lg px-3.5 py-2 pointer-events-none mb-2">
+        <div class="text-[9px] text-slate-400 tracking-widest">SEARCH VALUE</div>
+        <div id="hud-loot" class="font-tac text-lg font-bold text-[#FF8A00]">$0</div>
+      </div>
+    </div>
+
+    <!-- BOTTOM-RIGHT: Weapon Status + Tactical Action Buttons -->
+    <div class="fixed bottom-4 right-4 z-30 flex flex-col items-end gap-2.5">
+      <!-- Weapon / Ammo Bar -->
+      <div class="glass-panel rounded-lg px-3.5 py-2 flex items-center gap-4 pointer-events-none">
+        <div class="text-right">
+          <div id="hud-weapon-name" class="font-tac text-xs font-bold tracking-wider text-white">MK-18 MOD</div>
+          <span id="hud-ammo-tier" class="inline-block text-[9px] font-tac font-bold px-1.5 py-0.5 rounded bg-[#FF8A00]/25 text-[#FF8A00] border border-[#FF8A00]/50">AP</span>
+        </div>
+        <div class="font-tac leading-none text-right">
+          <span id="hud-mag" class="text-2xl font-bold text-white">30</span>
+          <span id="hud-reserve" class="text-xs text-slate-400">/90</span>
+        </div>
+      </div>
+
+      <!-- Buttons Cluster -->
+      <div class="flex items-center gap-2.5">
+        <button id="btn-crouch" class="w-12 h-12 rounded-full glass-panel border border-white/20 font-tac text-[10px] font-bold tracking-wider active:bg-white/20">
+          CRCH
+        </button>
+        <button id="btn-reload" class="w-12 h-12 rounded-full glass-panel border border-white/20 font-tac text-[10px] font-bold tracking-wider active:bg-white/20">
+          RLD
+        </button>
+        <button id="btn-ads" class="w-14 h-14 rounded-full glass-panel border border-[#00D9FF]/60 text-[#00D9FF] font-tac text-xs font-bold tracking-wider active:bg-[#00D9FF]/30">
+          ADS
+        </button>
+        <button id="btn-fire" class="w-20 h-20 rounded-full bg-gradient-to-br from-[#FF8A00] to-[#cc5200] border-2 border-white/40 text-[#0C1015] font-tac font-extrabold text-sm tracking-widest amber-glow active:scale-95 transition">
+          FIRE
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Exit to Lobby -->
+    <button onclick="returnToLobby()" class="fixed top-3 left-1/2 translate-x-28 sm:translate-x-36 z-30 glass-panel px-2.5 py-1 rounded text-[10px] font-tac tracking-widest text-slate-300 hover:text-white">
+      ABORT
+    </button>
+
+    <!-- First-Person Viewmodel Weapon (SVG overlay with recoil & reload) -->
+    <div id="viewmodel" class="fixed bottom-0 right-[22%] sm:right-[28%] w-56 sm:w-80 pointer-events-none z-20 transition-transform duration-75 origin-bottom-right">
+      <svg viewBox="0 0 300 180" fill="none">
+        <!-- Tactical Barrel / Handguard -->
+        <rect x="40" y="68" width="175" height="22" rx="4" fill="#182028" stroke="#334155" stroke-width="2"/>
+        <rect x="20" y="74" width="30" height="8" rx="2" fill="#0C1015"/>
+        <!-- Optic Scope -->
+        <rect x="135" y="48" width="52" height="18" rx="3" fill="#0F172A" stroke="#00D9FF" stroke-width="1.5"/>
+        <line x1="145" y1="57" x2="177" y2="57" stroke="#FF8A00" stroke-width="1.2" opacity="0.6"/>
+        <!-- Receiver -->
+        <path d="M120 90 L245 90 L270 140 L215 160 L165 110 L115 110 Z" fill="#111827" stroke="#475569" stroke-width="2"/>
+        <!-- Magazine -->
+        <path d="M150 110 L170 110 L162 155 L142 155 Z" fill="#1F2937" stroke="#FF8A00" stroke-width="1"/>
+        <!-- Gloved Hand -->
+        <rect x="92" y="88" width="44" height="32" rx="8" fill="#27272A" stroke="#52525B" stroke-width="2"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       SCREEN 4: POST-RAID RESULT (EXFIL / KIA)
+  ========================================================== -->
+  <div id="screen-result" class="hidden fixed inset-0 z-50 bg-[#0C1015]/92 backdrop-blur-md flex-col items-center justify-center p-6">
+    <div class="glass-panel max-w-md w-full rounded-xl p-6 border-t-4" id="result-card">
+      <div id="result-tag" class="font-tac text-xs tracking-[0.3em] text-[#00D9FF] mb-1">EXTRACTION COMPLETE</div>
+      <h2 id="result-title" class="font-tac text-3xl font-extrabold tracking-wider text-white">EXFIL SUCCESS</h2>
+      <p id="result-subtitle" class="text-xs text-slate-400 mt-1">All recovered cargo transferred to stash.</p>
+
+      <div class="grid grid-cols-2 gap-3 my-5">
+        <div class="bg-[#182028] p-3 rounded-lg border border-white/10">
+          <div class="text-[10px] text-slate-400 tracking-wider">EXTRACTED LOOT</div>
+          <div id="res-loot" class="font-tac text-xl font-bold text-[#FF8A00]">$0</div>
+        </div>
+        <div class="bg-[#182028] p-3 rounded-lg border border-white/10">
+          <div class="text-[10px] text-slate-400 tracking-wider">HOSTILES ELIMINATED</div>
+          <div id="res-kills" class="font-tac text-xl font-bold text-white">0</div>
+        </div>
+        <div class="bg-[#182028] p-3 rounded-lg border border-white/10">
+          <div class="text-[10px] text-slate-400 tracking-wider">AMMO USED</div>
+          <div id="res-ammo" class="font-tac text-sm font-bold text-[#00D9FF]">AP</div>
+        </div>
+        <div class="bg-[#182028] p-3 rounded-lg border border-white/10">
+          <div class="text-[10px] text-slate-400 tracking-wider">PEAK TEMP</div>
+          <div id="res-temp" class="font-tac text-sm font-bold text-emerald-400">39.4°C</div>
+        </div>
+      </div>
+
+      <button onclick="returnToLobby()" class="w-full py-3 rounded-lg bg-[#FF8A00] text-[#0C1015] font-tac font-extrabold tracking-widest hover:brightness-110 transition">
+        RETURN TO LOBBY
+      </button>
     </div>
   </div>
 
   <script>
-    const canvas = document.getElementById("c");
-    const ctx = canvas.getContext("2d");
-    const AMMO = { FMJ:{pen:2,dmg:34}, AP:{pen:4,dmg:38}, HIGH_PEN:{pen:6,dmg:42} };
-    const ZONE_MULT = { HEAD:2.4, TORSO:1.0, ARMS:0.75, LEGS:0.82 };
-
-    let w, h, state, keys = {}, tracers = [], hitFlash = 0;
-
-    function resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      w = canvas.width = Math.floor(innerWidth * dpr);
-      h = canvas.height = Math.floor(innerHeight * dpr);
+    /* =========================================================
+       AUDIO ENGINE (Synthesized Web Audio API - No External URLs)
+    ========================================================== */
+    let audioCtx = null;
+    function initAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
     }
-    addEventListener("resize", resize);
-    resize();
 
-    function resetRaid() {
-      state = {
-        px: 0, pz: -16, yaw: 0,
-        hp: 100, arm: 80, armorLv: 3, mag: 30, ammo: "AP",
-        grade: 2, tempC: 39.4, simHot: false,
-        loot: [], ended: false, startMs: performance.now(),
-        extract: { x: 0, z: 22, r: 5.5 },
-        covers: [
-          { x: -5, z: -3, w: 3.2, h: 3.2, color: "#1B4F72" },
-          { x: 5.5, z: 4, w: 3.5, h: 3.0, color: "#1B4F72" },
-          { x: 0, z: 11, w: 4.0, h: 2.4, color: "#21618C" }
-        ],
-        enemies: [
-          { id: "FOE-1", x: -3.2, z: 7, hp: 100, arm: 70, alive: true, cd: 1.4 },
-          { id: "FOE-2", x: 3.8, z: 16, hp: 100, arm: 70, alive: true, cd: 1.8 }
-        ]
+    function playGunshot() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      // Noise burst
+      const bufferSize = audioCtx.sampleRate * 0.14;
+      const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+      }
+      const noise = audioCtx.createBufferSource();
+      noise.buffer = buffer;
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(1800, now);
+      filter.frequency.exponentialRampToValueAtTime(220, now + 0.12);
+
+      const gain = audioCtx.createGain();
+      gain.gain.setValueAtTime(0.35, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.13);
+
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(audioCtx.destination);
+      noise.start(now);
+
+      // Low punch
+      const osc = audioCtx.createOscillator();
+      const oscGain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(150, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.08);
+      oscGain.gain.setValueAtTime(0.32, now);
+      oscGain.gain.exponentialRampToValueAtTime(0.01, now + 0.09);
+      osc.connect(oscGain);
+      oscGain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+
+    function playHitmarker() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(1400, now);
+      osc.frequency.exponentialRampToValueAtTime(750, now + 0.05);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.01, now + 0.06);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.065);
+    }
+
+    function playReloadSound() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.setValueAtTime(520, now + 0.12);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.005, now + 0.2);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.22);
+    }
+
+    /* =========================================================
+       GAME CONFIG & STATE
+    ========================================================== */
+    const AMMO_TIERS = {
+      FMJ: { name: 'FMJ', pen: 20, dmg: 26, desc: 'Standard ball ammo. Balanced recoil.' },
+      AP: { name: 'AP', pen: 38, dmg: 36, desc: 'Armor-piercing core. High target lethality.' },
+      HIGH_PEN: { name: 'HIGH_PEN', pen: 52, dmg: 48, desc: 'Tungsten penetrator. Heavy heat build.' }
+    };
+
+    const state = {
+      screen: 'lobby',
+      credits: 124500,
+      ammoTier: 'AP',
+      mag: 30,
+      reserve: 90,
+      reloading: false,
+      ads: false,
+      crouch: false,
+      firing: false,
+      fireCooldown: 0,
+      loot: 0,
+      kills: 0,
+      raidTime: 33 * 60, // 33:00
+      temp: 37.8,
+      peakTemp: 37.8,
+      bodyZones: { head: 100, torso: 100, arms: 100, legs: 100 },
+      yaw: 0,
+      pitch: 0,
+      moveInput: { x: 0, y: 0 },
+      keys: {}
+    };
+
+    /* =========================================================
+       SCREEN 1: LOBBY ATMOSPHERIC CANVAS & TABS
+    ========================================================== */
+    const lobbyCanvas = document.getElementById('lobby-canvas');
+    const lCtx = lobbyCanvas.getContext('2d');
+    let lobbyParticles = [];
+    let lobbyFlash = 0;
+
+    function resizeLobby() {
+      lobbyCanvas.width = window.innerWidth;
+      lobbyCanvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resizeLobby);
+    resizeLobby();
+
+    for (let i = 0; i < 45; i++) {
+      lobbyParticles.push({
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        vx: (Math.random() * 0.6) + 0.2,
+        vy: -(Math.random() * 0.4) - 0.1,
+        r: Math.random() * 2.2 + 0.8,
+        a: Math.random() * 0.5 + 0.2
+      });
+    }
+
+    function drawLobbyScene() {
+      if (state.screen === 'lobby') {
+        const w = lobbyCanvas.width;
+        const h = lobbyCanvas.height;
+
+        // Sky gradient
+        const grad = lCtx.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, '#0C1015');
+        grad.addColorStop(0.55, '#1b2633');
+        grad.addColorStop(1, '#0c1015');
+        lCtx.fillStyle = grad;
+        lCtx.fillRect(0, 0, w, h);
+
+        // Distant flash / explosion glow
+        if (Math.random() < 0.015) lobbyFlash = 1.0;
+        if (lobbyFlash > 0.01) {
+          const fg = lCtx.createRadialGradient(w * 0.72, h * 0.58, 10, w * 0.72, h * 0.58, w * 0.35);
+          fg.addColorStop(0, `rgba(255, 138, 0, ${lobbyFlash * 0.35})`);
+          fg.addColorStop(1, 'rgba(255, 138, 0, 0)');
+          lCtx.fillStyle = fg;
+          lCtx.fillRect(0, 0, w, h);
+          lobbyFlash *= 0.9;
+        }
+
+        // Distant quarry & industrial silhouettes
+        lCtx.fillStyle = '#111821';
+        lCtx.beginPath();
+        lCtx.moveTo(0, h);
+        lCtx.lineTo(0, h * 0.68);
+        lCtx.lineTo(w * 0.18, h * 0.6);
+        lCtx.lineTo(w * 0.3, h * 0.66);
+        lCtx.lineTo(w * 0.48, h * 0.54);
+        lCtx.lineTo(w * 0.64, h * 0.62);
+        lCtx.lineTo(w * 0.8, h * 0.52);
+        lCtx.lineTo(w, h * 0.65);
+        lCtx.lineTo(w, h);
+        lCtx.closePath();
+        lCtx.fill();
+
+        // Tower silhouette
+        lCtx.fillStyle = '#0d131a';
+        lCtx.fillRect(w * 0.74, h * 0.38, 18, h * 0.35);
+        lCtx.fillRect(w * 0.72, h * 0.36, 58, 10);
+
+        // Stylized Center Operator Silhouette
+        const cx = w * 0.54;
+        const baseY = h * 0.98;
+        const s = Math.min(w, h) / 560;
+        lCtx.save();
+        lCtx.translate(cx, baseY);
+        lCtx.scale(s, s);
+
+        // Rim backlight
+        lCtx.shadowColor = 'rgba(0, 217, 255, 0.35)';
+        lCtx.shadowBlur = 18;
+        lCtx.fillStyle = '#0a0e13';
+
+        // Helmet & Head
+        lCtx.beginPath();
+        lCtx.arc(0, -340, 34, 0, Math.PI * 2);
+        lCtx.fill();
+        // NVG visor glow
+        lCtx.shadowBlur = 8;
+        lCtx.fillStyle = '#00D9FF';
+        lCtx.fillRect(-16, -346, 32, 6);
+
+        // Shoulders & Tactical Rig
+        lCtx.fillStyle = '#0a0e13';
+        lCtx.beginPath();
+        lCtx.moveTo(-78, -280);
+        lCtx.lineTo(78, -280);
+        lCtx.lineTo(62, -135);
+        lCtx.lineTo(-62, -135);
+        lCtx.closePath();
+        lCtx.fill();
+
+        // Legs
+        lCtx.fillRect(-58, -135, 48, 140);
+        lCtx.fillRect(10, -135, 48, 140);
+
+        // Weapon silhouette held ready
+        lCtx.fillStyle = '#141c24';
+        lCtx.fillRect(-115, -242, 185, 16);
+        lCtx.fillRect(-18, -262, 42, 20);
+        lCtx.restore();
+
+        // Floating debris/ash particles
+        lCtx.fillStyle = '#FF8A00';
+        for (const p of lobbyParticles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          if (p.x > w) p.x = 0;
+          if (p.y < 0) p.y = h;
+          lCtx.globalAlpha = p.a;
+          lCtx.beginPath();
+          lCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          lCtx.fill();
+        }
+        lCtx.globalAlpha = 1;
+      }
+      requestAnimationFrame(drawLobbyScene);
+    }
+    requestAnimationFrame(drawLobbyScene);
+
+    function openLobbyTab(tab) {
+      document.querySelectorAll('.lobby-tab').forEach(el => {
+        el.classList.remove('border-l-[#FF8A00]');
+        el.classList.add('border-l-transparent');
+      });
+      document.getElementById(`tab-${tab}`).classList.add('border-l-[#FF8A00]');
+
+      const panel = document.getElementById('lobby-detail-panel');
+      if (tab === 'loadout') {
+        panel.innerHTML = `
+          <div class="font-tac text-[#FF8A00] tracking-wider font-bold">SELECT AMMO TIER</div>
+          <div class="flex flex-col gap-1.5 mt-1">
+            ${Object.keys(AMMO_TIERS).map(k => `
+              <button onclick="selectAmmo('${k}')" class="px-2.5 py-1.5 rounded text-left border ${state.ammoTier === k ? 'bg-[#FF8A00]/20 border-[#FF8A00] text-white' : 'bg-[#182028] border-white/10 text-slate-300'}">
+                <div class="font-tac font-bold text-xs">${k} <span class="text-[10px] text-slate-400">PEN ${AMMO_TIERS[k].pen}</span></div>
+                <div class="text-[10px] text-slate-400">${AMMO_TIERS[k].desc}</div>
+              </button>
+            `).join('')}
+          </div>
+        `;
+      } else if (tab === 'missions') {
+        panel.innerHTML = `
+          <div class="font-tac text-[#00D9FF] tracking-wider font-bold">OPERATION BRIEF</div>
+          <p class="text-slate-300 text-[11px] leading-relaxed">Sector <b class="text-white">Pangkep Quarry N-02</b> is contested. Recover supply crates and extract via the cyan EXFIL beacon.</p>
+          <div class="text-[10px] text-[#FF8A00] font-tac">REWARD: +$15,000 BONUS</div>
+        `;
+      } else {
+        panel.innerHTML = `
+          <div class="font-tac text-white tracking-wider font-bold">ARMORY LOAD</div>
+          <div class="text-[11px] text-slate-300 space-y-1">
+            <div class="flex justify-between"><span>PRIMARY</span><span class="text-[#00D9FF]">MK-18 MOD</span></div>
+            <div class="flex justify-between"><span>ARMOR</span><span class="text-white">PLATE T3</span></div>
+            <div class="flex justify-between"><span>THERMAL</span><span class="text-emerald-400">GUARD ON</span></div>
+          </div>
+        `;
+      }
+    }
+
+    function selectAmmo(tier) {
+      state.ammoTier = tier;
+      document.getElementById('lobby-ammo-label').textContent = `AMMO: ${tier} (${AMMO_TIERS[tier].pen} PEN)`;
+      openLobbyTab('loadout');
+    }
+    openLobbyTab('loadout');
+
+    /* =========================================================
+       SCREEN 2: PRE-RAID LOADING
+    ========================================================== */
+    function startLoading() {
+      initAudio();
+      state.screen = 'loading';
+      document.getElementById('screen-lobby').classList.add('hidden');
+      const loadEl = document.getElementById('screen-loading');
+      loadEl.classList.remove('hidden');
+      loadEl.classList.add('flex');
+
+      const bar = document.getElementById('loading-bar');
+      const pct = document.getElementById('loading-pct');
+      const status = document.getElementById('loading-status');
+      const steps = [
+        { p: 25, t: 'LOADING PANGKEP_QUARRY_N02 TERRAIN...' },
+        { p: 58, t: 'SPAWNING TACTICAL PATROLS & CRATES...' },
+        { p: 85, t: 'ARMING THERMAL GUARD (>42.0°C)...' },
+        { p: 100, t: 'DROP READY. ENGAGE.' }
+      ];
+
+      let progress = 0;
+      const timer = setInterval(() => {
+        progress += 5;
+        bar.style.width = `${Math.min(100, progress)}%`;
+        pct.textContent = `${Math.min(100, progress)}%`;
+        const s = steps.find(x => progress <= x.p);
+        if (s) status.textContent = s.t;
+        if (progress >= 100) {
+          clearInterval(timer);
+          setTimeout(() => {
+            loadEl.classList.add('hidden');
+            loadEl.classList.remove('flex');
+            startGame();
+          }, 250);
+        }
+      }, 60);
+    }
+
+    /* =========================================================
+       SCREEN 3: THREE.JS 3D COMBAT WORLD
+    ========================================================== */
+    let scene, camera, renderer;
+    let enemies = [];
+    let lootCrates = [];
+    let obstacles = [];
+    let exfilBeacon = null;
+    let exfilPos = new THREE.Vector3(0, 0, -52);
+    let gameLoopId = null;
+    let lastTime = 0;
+    const minimapCanvas = document.getElementById('minimap-canvas');
+    const mCtx = minimapCanvas.getContext('2d');
+
+    function initThreeWorld() {
+      const container = document.getElementById('game-container');
+      container.innerHTML = '';
+
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x16202a);
+      scene.fog = new THREE.FogExp2(0x16202a, 0.02);
+
+      camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 200);
+      camera.position.set(0, 1.7, 18);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+      container.appendChild(renderer.domElement);
+
+      // Lighting
+      const hemi = new THREE.HemisphereLight(0x88b0d8, 0x26201a, 0.9);
+      scene.add(hemi);
+      const dir = new THREE.DirectionalLight(0xffddb0, 0.85);
+      dir.position.set(30, 50, 20);
+      scene.add(dir);
+
+      // Ground
+      const groundGeo = new THREE.PlaneGeometry(180, 180);
+      const groundMat = new THREE.MeshStandardMaterial({ color: 0x22262b, roughness: 0.95 });
+      const ground = new THREE.Mesh(groundGeo, groundMat);
+      ground.rotation.x = -Math.PI / 2;
+      scene.add(ground);
+
+      // Reset arrays
+      enemies = [];
+      lootCrates = [];
+      obstacles = [];
+
+      // Concrete quarry walls & industrial crates
+      const wallMat = new THREE.MeshStandardMaterial({ color: 0x3b444e, roughness: 0.85 });
+      const barrelMat = new THREE.MeshStandardMaterial({ color: 0x8a3a1e, roughness: 0.65 });
+      const positions = [
+        [-8, 1.5, 4, 4, 3, 2], [9, 1.5, 2, 5, 3, 2],
+        [-12, 2, -14, 6, 4, 2.5], [10, 2, -16, 4, 4, 4],
+        [0, 1.5, -24, 6, 3, 2], [-14, 2, -34, 5, 4, 3],
+        [14, 2, -32, 5, 4, 3]
+      ];
+      positions.forEach(([x, y, z, w, h, d]) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+        mesh.position.set(x, y, z);
+        scene.add(mesh);
+        obstacles.push(mesh);
+      });
+
+      // Red industrial barrels
+      [[-4, 0.8, 0], [5, 0.8, -8], [-6, 0.8, -28], [6, 0.8, -36]].forEach(([x, y, z]) => {
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 1.6, 10), barrelMat);
+        b.position.set(x, y, z);
+        scene.add(b);
+      });
+
+      // Distant quarry cliffs / towers
+      const cliffMat = new THREE.MeshStandardMaterial({ color: 0x151c24 });
+      for (let i = -3; i <= 3; i++) {
+        const h = 14 + Math.random() * 14;
+        const c = new THREE.Mesh(new THREE.BoxGeometry(22, h, 10), cliffMat);
+        c.position.set(i * 22, h / 2, -74);
+        scene.add(c);
+      }
+
+      // Extraction Beacon (EXFIL)
+      exfilPos.set(0, 0, -52);
+      const exfilGeo = new THREE.CylinderGeometry(3.2, 3.2, 24, 16, 1, true);
+      const exfilMat = new THREE.MeshBasicMaterial({ color: 0x00D9FF, transparent: true, opacity: 0.25, side: THREE.DoubleSide });
+      exfilBeacon = new THREE.Mesh(exfilGeo, exfilMat);
+      exfilBeacon.position.set(exfilPos.x, 12, exfilPos.z);
+      scene.add(exfilBeacon);
+
+      const exfilRing = new THREE.Mesh(
+        new THREE.RingGeometry(2.8, 3.4, 24),
+        new THREE.MeshBasicMaterial({ color: 0x00D9FF, side: THREE.DoubleSide })
+      );
+      exfilRing.rotation.x = -Math.PI / 2;
+      exfilRing.position.set(exfilPos.x, 0.08, exfilPos.z);
+      scene.add(exfilRing);
+
+      // Spawn Supply Loot Crates
+      const crateMat = new THREE.MeshStandardMaterial({ color: 0xFF8A00, emissive: 0x663300, roughness: 0.4 });
+      [[-7, 0.55, -6], [8, 0.55, -20], [-5, 0.55, -38], [9, 0.55, -44]].forEach(([x, y, z], idx) => {
+        const crate = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.1, 1.1), crateMat.clone());
+        crate.position.set(x, y, z);
+        crate.userData = { value: 4500 + idx * 1500, collected: false };
+        scene.add(crate);
+        lootCrates.push(crate);
+      });
+
+      // Spawn Tactical Enemy Operators
+      [[-5, -10], [6, -12], [-9, -26], [8, -28], [0, -40]].forEach(([x, z]) => {
+        spawnEnemy(x, z);
+      });
+    }
+
+    function spawnEnemy(x, z) {
+      const group = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2c353f, roughness: 0.7 });
+      const headMat = new THREE.MeshStandardMaterial({ color: 0xFF3B30, emissive: 0x330000, roughness: 0.5 });
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.25, 0.55), bodyMat);
+      torso.position.y = 1.25;
+      group.add(torso);
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.55, 0.55), headMat);
+      head.position.y = 2.18;
+      group.add(head);
+
+      const legs = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.7, 0.45), bodyMat);
+      legs.position.y = 0.35;
+      group.add(legs);
+
+      group.position.set(x, 0, z);
+      group.userData = {
+        hp: 100,
+        originX: x,
+        patrolDir: Math.random() < 0.5 ? 1 : -1,
+        shootTimer: 1.5 + Math.random() * 1.5,
+        alive: true
       };
-      document.getElementById("endBanner").classList.remove("show");
-    }
-    resetRaid();
-
-    function effectiveGrade() {
-      const t = state.simHot ? 43.6 : state.tempC;
-      return t >= 42.0 ? Math.max(1, state.grade - 1) : state.grade;
+      scene.add(group);
+      enemies.push(group);
     }
 
-    function resolveHit(zone, ammoKey, armorLv, armorDur) {
-      const a = AMMO[ammoKey];
-      const delta = a.pen - armorLv;
-      const penFactor = delta >= 2 ? 1 : delta === 1 ? 0.85 : delta === 0 ? 0.65 : delta === -1 ? 0.38 : 0.18;
-      const eff = armorDur > 0 ? penFactor : 1;
-      return { dmg: a.dmg * ZONE_MULT[zone] * eff, armDmg: armorDur > 0 ? a.dmg * 0.4 : 0 };
+    function startGame() {
+      state.screen = 'game';
+      state.mag = 30;
+      state.reserve = 90;
+      state.reloading = false;
+      state.ads = false;
+      state.crouch = false;
+      state.loot = 0;
+      state.kills = 0;
+      state.raidTime = 33 * 60;
+      state.temp = 38.1;
+      state.peakTemp = 38.1;
+      state.bodyZones = { head: 100, torso: 100, arms: 100, legs: 100 };
+      state.yaw = 0;
+      state.pitch = 0;
+
+      document.getElementById('screen-game').classList.remove('hidden');
+      document.getElementById('screen-result').classList.add('hidden');
+      document.getElementById('screen-result').classList.remove('flex');
+
+      initThreeWorld();
+      updateHUD();
+      lastTime = performance.now();
+      gameLoopId = requestAnimationFrame(gameLoop);
     }
 
-    function fire() {
-      if (state.ended || state.mag <= 0) return;
+    /* =========================================================
+       COMBAT, SHOOTING & DAMAGE
+    ========================================================== */
+    function showToast(msg) {
+      const el = document.getElementById('hud-toast');
+      el.textContent = msg;
+      el.style.opacity = '1';
+      setTimeout(() => { el.style.opacity = '0'; }, 1200);
+    }
+
+    function triggerFire() {
+      if (state.screen !== 'game' || state.reloading || state.fireCooldown > 0) return;
+      if (state.mag <= 0) {
+        triggerReload();
+        return;
+      }
       state.mag--;
-      const fx = Math.sin(state.yaw), fz = Math.cos(state.yaw);
-      let hitEnemy = null, bestDist = 45;
-      for (const e of state.enemies) {
-        if (!e.alive) continue;
-        const dx = e.x - state.px, dz = e.z - state.pz;
-        const dist = Math.hypot(dx, dz);
-        const dot = (dx * fx + dz * fz) / Math.max(dist, 0.001);
-        if (dot > 0.965 && dist < bestDist) { bestDist = dist; hitEnemy = e; }
-      }
-      tracers.push({ x1: w * 0.5, y1: h * 0.82, x2: w * 0.5 + (Math.random() - 0.5) * 18, y2: h * 0.5, life: 0.12 });
-      if (hitEnemy) {
-        const res = resolveHit("TORSO", state.ammo, state.armorLv, hitEnemy.arm);
-        hitEnemy.arm = Math.max(0, hitEnemy.arm - res.armDmg);
-        hitEnemy.hp -= res.dmg;
-        hitFlash = 0.18;
-        if (hitEnemy.hp <= 0) { hitEnemy.alive = false; state.loot.push("CORE_" + hitEnemy.id); }
-      }
-    }
+      state.fireCooldown = 0.14;
+      state.temp = Math.min(44.2, state.temp + (state.ammoTier === 'HIGH_PEN' ? 0.28 : 0.14));
+      state.peakTemp = Math.max(state.peakTemp, state.temp);
 
-    function project(x, y, z) {
-      const dx = x - state.px, dy = y - 1.6, dz = z - state.pz;
-      const cy = Math.cos(-state.yaw), sy = Math.sin(-state.yaw);
-      const rx = dx * cy - dz * sy, rz = dx * sy + dz * cy;
-      if (rz <= 0.5) return null;
-      const fov = w * 0.78;
-      return { sx: w * 0.5 + (rx / rz) * fov, sy: h * 0.54 - (dy / rz) * fov, rz };
-    }
+      playGunshot();
 
-    function drawBox3D(x, z, bw, bh, fill, stroke) {
-      const pBL = project(x - bw / 2, 0, z), pBR = project(x + bw / 2, 0, z);
-      const pTL = project(x - bw / 2, bh, z), pTR = project(x + bw / 2, bh, z);
-      if (!pBL || !pBR || !pTL || !pTR) return;
-      const fog = Math.max(0.15, 1 - pBL.rz / (effectiveGrade() === 1 ? 26 : 46));
-      ctx.save();
-      ctx.globalAlpha = fog;
-      ctx.fillStyle = fill;
-      ctx.strokeStyle = stroke;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.rect(pTL.sx, pTL.sy, pTR.sx - pTL.sx, pBL.sy - pTL.sy);
-      ctx.fill(); ctx.stroke();
-      ctx.restore();
-    }
+      // Viewmodel recoil + flash
+      const vm = document.getElementById('viewmodel');
+      vm.style.transform = state.ads
+        ? 'translate(-12%, -10px) scale(1.06) rotate(-2deg)'
+        : 'translate(10px, 16px) rotate(4deg)';
+      setTimeout(() => {
+        vm.style.transform = state.ads ? 'translate(-12%, -4px) scale(1.05)' : 'none';
+      }, 65);
 
-    function finishRaid(outcome) {
-      state.ended = true;
-      const sec = Math.round((performance.now() - state.startMs) / 1000);
-      const retained = outcome === "EXTRACTED" ? state.loot : [];
-      const lost = outcome === "EXTRACTED" ? 0 : state.loot.length;
-      document.getElementById("endTitle").textContent = outcome === "EXTRACTED" ? "EXTRACTED" : "KIA — LOOT LOST";
-      document.getElementById("endDetail").textContent =
-        `Durasi ${sec}s | Retained: ${retained.join(", ") || "-"} | Lost Loot: ${lost} | XP: ${outcome === "EXTRACTED" ? 500 + retained.length * 50 : 60}`;
-      document.getElementById("endBanner").classList.add("show");
-    }
+      const flash = document.getElementById('muzzle-flash-overlay');
+      flash.style.opacity = '1';
+      setTimeout(() => { flash.style.opacity = '0'; }, 55);
 
-    let last = performance.now();
-    function loop(now) {
-      const dt = Math.min((now - last) / 1000, 0.05);
-      last = now;
-      const g = effectiveGrade();
+      // Raycast from center crosshair
+      const raycaster = new THREE.Raycaster();
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const activeEnemies = enemies.filter(e => e.userData.alive);
+      const hits = raycaster.intersectObjects(activeEnemies, true);
 
-      if (!state.ended) {
-        const turn = (keys["KeyD"] || keys["ArrowRight"] ? 1 : 0) - (keys["KeyA"] || keys["ArrowLeft"] ? 1 : 0);
-        const fwd = (keys["KeyW"] || keys["ArrowUp"] ? 1 : 0) - (keys["KeyS"] || keys["ArrowDown"] ? 1 : 0);
-        state.yaw += turn * 1.9 * dt;
-        const spd = state.simHot ? 5.2 : 6.8;
-        state.px = Math.max(-18, Math.min(18, state.px + Math.sin(state.yaw) * fwd * spd * dt));
-        state.pz = Math.max(-22, Math.min(28, state.pz + Math.cos(state.yaw) * fwd * spd * dt));
+      if (hits.length > 0) {
+        let target = hits[0].object;
+        while (target.parent && !target.userData.hasOwnProperty('alive')) {
+          target = target.parent;
+        }
+        if (target.userData && target.userData.alive) {
+          const dmg = AMMO_TIERS[state.ammoTier].dmg;
+          target.userData.hp -= dmg;
+          playHitmarker();
+          const hm = document.getElementById('hitmarker');
+          hm.style.opacity = '1';
+          setTimeout(() => { hm.style.opacity = '0'; }, 100);
 
-        for (const e of state.enemies) {
-          if (!e.alive) continue;
-          e.cd -= dt * (g === 3 ? 1.3 : g === 1 ? 0.65 : 1);
-          const dist = Math.hypot(state.px - e.x, state.pz - e.z);
-          if (e.cd <= 0 && dist < 26) {
-            e.cd = 2.0;
-            const r = resolveHit("TORSO", "FMJ", state.armorLv, state.arm);
-            state.arm = Math.max(0, state.arm - r.armDmg * 0.45);
-            state.hp = Math.max(0, state.hp - r.dmg * 0.35);
+          if (target.userData.hp <= 0) {
+            target.userData.alive = false;
+            target.visible = false;
+            state.kills++;
+            state.loot += 2500;
+            showToast('HOSTILE ELIMINATED +$2,500');
           }
         }
-        if (state.hp <= 0) finishRaid("KIA");
-        const exDist = Math.hypot(state.px - state.extract.x, state.pz - state.extract.z);
-        if (exDist <= state.extract.r && state.enemies.every(e => !e.alive)) finishRaid("EXTRACTED");
       }
-
-      // Render langit, tanah bertekstur, fog, cover, AI, tracer
-      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.54);
-      sky.addColorStop(0, "#050A14"); sky.addColorStop(1, "#10263F");
-      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h * 0.54);
-
-      const ground = ctx.createLinearGradient(0, h * 0.54, 0, h);
-      ground.addColorStop(0, "#142230"); ground.addColorStop(1, "#070D17");
-      ctx.fillStyle = ground; ctx.fillRect(0, h * 0.54, w, h * 0.46);
-
-      ctx.strokeStyle = "rgba(0,217,255,0.12)";
-      for (let z = -16; z <= 28; z += 4) {
-        const p1 = project(-18, 0, z), p2 = project(18, 0, z);
-        if (p1 && p2) { ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke(); }
-      }
-
-      const exP = project(state.extract.x, 0.2, state.extract.z);
-      if (exP) { ctx.strokeStyle = "#00D9FF"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(exP.sx, exP.sy, 26, 0, Math.PI * 2); ctx.stroke(); }
-
-      for (const c of state.covers) drawBox3D(c.x, c.z, c.w, c.h, "rgba(0,140,255,0.35)", "#008CFF");
-      for (const e of state.enemies) if (e.alive) drawBox3D(e.x, e.z, 1.3, 2.2, "rgba(255,213,79,0.45)", "#FFD54F");
-
-      tracers = tracers.filter(t => (t.life -= dt) > 0);
-      for (const t of tracers) {
-        ctx.strokeStyle = `rgba(255,213,79,${t.life * 8})`; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke();
-      }
-      if (hitFlash > 0) {
-        ctx.fillStyle = `rgba(0,217,255,${hitFlash})`; ctx.fillRect(0, 0, w, h);
-        hitFlash = Math.max(0, hitFlash - dt);
-      }
-
-      const tempShow = state.simHot ? "43.6°C" : "39.4°C";
-      const guardLabel = state.simHot ? "GUARD(>42C)" : "NOMINAL";
-      document.getElementById("hudLeft").textContent =
-        `HP ${Math.round(state.hp)} | ARM ${Math.round(state.arm)} | MAG ${state.mag} (${state.ammo}) | LOOT ${state.loot.length}`;
-      document.getElementById("hudRight").textContent =
-        `PANGKEP QUARRY N-02 | G${g} | ${tempShow} [${guardLabel}]`;
-
-      requestAnimationFrame(loop);
+      updateHUD();
     }
-    requestAnimationFrame(loop);
 
-    function bindHold(id, code) {
-      const el = document.getElementById(id);
-      const on = () => keys[code] = true, off = () => keys[code] = false;
-      el.addEventListener("pointerdown", on); el.addEventListener("pointerup", off); el.addEventListener("pointerleave", off);
+    function triggerReload() {
+      if (state.reloading || state.mag >= 30 || state.reserve <= 0) return;
+      state.reloading = true;
+      playReloadSound();
+      showToast('RELOADING...');
+      const vm = document.getElementById('viewmodel');
+      vm.style.transform = 'translateY(80px) rotate(12deg)';
+
+      setTimeout(() => {
+        const needed = 30 - state.mag;
+        const take = Math.min(needed, state.reserve);
+        state.mag += take;
+        state.reserve -= take;
+        state.reloading = false;
+        vm.style.transform = 'none';
+        updateHUD();
+      }, 950);
     }
-    bindHold("btnFwd", "KeyW"); bindHold("btnBack", "KeyS"); bindHold("btnLeft", "KeyA"); bindHold("btnRight", "KeyD");
-    document.getElementById("btnFire").onclick = fire;
-    document.getElementById("btnReload").onclick = () => state.mag = 30;
-    document.getElementById("btnMed").onclick = () => state.hp = Math.min(100, state.hp + 35);
-    document.getElementById("btnAmmo").onclick = () => {
-      const order = ["FMJ", "AP", "HIGH_PEN"];
-      state.ammo = order[(order.indexOf(state.ammo) + 1) % order.length];
-    };
-    document.getElementById("btnTemp").onclick = (e) => {
-      state.simHot = !state.simHot;
-      e.target.classList.toggle("active", state.simHot);
-    };
-    document.getElementById("btnRestart").onclick = resetRaid;
-    addEventListener("keydown", e => keys[e.code] = true);
-    addEventListener("keyup", e => keys[e.code] = false);
+
+    function applyPlayerDamage(amount) {
+      const zones = ['head', 'torso', 'arms', 'legs'];
+      const picked = zones[Math.floor(Math.random() * zones.length)];
+      state.bodyZones[picked] = Math.max(0, state.bodyZones[picked] - amount);
+
+      const vig = document.getElementById('damage-vignette');
+      vig.style.opacity = '1';
+      setTimeout(() => { vig.style.opacity = '0'; }, 200);
+
+      updateHUD();
+
+      const avgHp = (state.bodyZones.head + state.bodyZones.torso + state.bodyZones.arms + state.bodyZones.legs) / 4;
+      if (avgHp <= 0 || state.bodyZones.torso <= 0 || state.bodyZones.head <= 0) {
+        endRaid(false);
+      }
+    }
+
+    function endRaid(success) {
+      state.screen = 'result';
+      cancelAnimationFrame(gameLoopId);
+
+      const card = document.getElementById('result-card');
+      const tag = document.getElementById('result-tag');
+      const title = document.getElementById('result-title');
+      const sub = document.getElementById('result-subtitle');
+
+      if (success) {
+        state.credits += state.loot + 15000;
+        card.className = 'glass-panel max-w-md w-full rounded-xl p-6 border-t-4 border-t-[#00D9FF]';
+        tag.textContent = 'EXTRACTION COMPLETE';
+        tag.className = 'font-tac text-xs tracking-[0.3em] text-[#00D9FF] mb-1';
+        title.textContent = 'EXFIL SUCCESS';
+        sub.textContent = 'Cargo secured + $15,000 Mission Bonus.';
+        document.getElementById('res-loot').textContent = `$${(state.loot + 15000).toLocaleString()}`;
+      } else {
+        card.className = 'glass-panel max-w-md w-full rounded-xl p-6 border-t-4 border-t-[#FF3B30]';
+        tag.textContent = 'OPERATOR DOWN';
+        tag.className = 'font-tac text-xs tracking-[0.3em] text-[#FF3B30] mb-1';
+        title.textContent = 'KILLED IN ACTION';
+        sub.textContent = 'All unextracted raid loot was lost.';
+        document.getElementById('res-loot').textContent = '$0 (LOST)';
+      }
+
+      document.getElementById('res-kills').textContent = state.kills;
+      document.getElementById('res-ammo').textContent = state.ammoTier;
+      document.getElementById('res-temp').textContent = `${state.peakTemp.toFixed(1)}°C`;
+      document.getElementById('lobby-credits').textContent = state.credits.toLocaleString();
+
+      document.getElementById('screen-game').classList.add('hidden');
+      const resEl = document.getElementById('screen-result');
+      resEl.classList.remove('hidden');
+      resEl.classList.add('flex');
+    }
+
+    function returnToLobby() {
+      cancelAnimationFrame(gameLoopId);
+      state.screen = 'lobby';
+      document.getElementById('screen-game').classList.add('hidden');
+      document.getElementById('screen-result').classList.add('hidden');
+      document.getElementById('screen-result').classList.remove('flex');
+      document.getElementById('screen-lobby').classList.remove('hidden');
+    }
+
+    /* =========================================================
+       HUD & MINIMAP UPDATES
+    ========================================================== */
+    function zoneClass(val) {
+      if (val > 60) return 'zone-ok';
+      if (val > 25) return 'zone-warn';
+      return 'zone-crit';
+    }
+
+    function updateHUD() {
+      const m = Math.floor(state.raidTime / 60).toString().padStart(2, '0');
+      const s = Math.floor(state.raidTime % 60).toString().padStart(2, '0');
+      document.getElementById('hud-timer').textContent = `${m}:${s}`;
+      document.getElementById('hud-kills').textContent = state.kills;
+      document.getElementById('hud-loot').textContent = `$${state.loot.toLocaleString()}`;
+      document.getElementById('hud-mag').textContent = state.mag;
+      document.getElementById('hud-reserve').textContent = `/${state.reserve}`;
+      document.getElementById('hud-ammo-tier').textContent = state.ammoTier;
+
+      // Body zones
+      document.getElementById('zone-head').setAttribute('class', zoneClass(state.bodyZones.head));
+      document.getElementById('zone-torso').setAttribute('class', zoneClass(state.bodyZones.torso));
+      document.getElementById('zone-arms').setAttribute('class', zoneClass(state.bodyZones.arms));
+      document.getElementById('zone-arms-r').setAttribute('class', zoneClass(state.bodyZones.arms));
+      document.getElementById('zone-legs').setAttribute('class', zoneClass(state.bodyZones.legs));
+      document.getElementById('zone-legs-r').setAttribute('class', zoneClass(state.bodyZones.legs));
+      const avgHp = Math.round((state.bodyZones.head + state.bodyZones.torso + state.bodyZones.arms + state.bodyZones.legs) / 4);
+      document.getElementById('hud-hp-text').textContent = `${avgHp} HP`;
+
+      // ThermalGuard readout
+      const tempEl = document.getElementById('hud-temp');
+      const tempStat = document.getElementById('hud-temp-status');
+      const tVig = document.getElementById('thermal-vignette');
+      tempEl.textContent = `${state.temp.toFixed(1)}°C`;
+      if (state.temp > 42.0) {
+        tempEl.className = 'font-tac text-xs font-bold text-[#FF3B30] animate-pulse';
+        tempStat.textContent = 'THROTTLE';
+        tempStat.className = 'text-[8px] font-tac tracking-widest text-[#FF3B30]';
+        tVig.style.opacity = '1';
+      } else {
+        tempEl.className = 'font-tac text-xs font-bold text-emerald-400';
+        tempStat.textContent = 'NOMINAL';
+        tempStat.className = 'text-[8px] font-tac tracking-widest text-emerald-400';
+        tVig.style.opacity = '0';
+      }
+
+      // Compass
+      const deg = ((-state.yaw * 180 / Math.PI) % 360 + 360) % 360;
+      document.getElementById('compass-deg').textContent = `${Math.round(deg).toString().padStart(3, '0')}°`;
+
+      // Exfil distance
+      const dist = Math.round(camera.position.distanceTo(new THREE.Vector3(exfilPos.x, camera.position.y, exfilPos.z)));
+      document.getElementById('exfil-indicator').textContent = `EXFIL • ${dist}m`;
+    }
+
+    function drawMinimap() {
+      const w = minimapCanvas.width;
+      const h = minimapCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const scale = 1.1;
+
+      mCtx.clearRect(0, 0, w, h);
+      mCtx.fillStyle = 'rgba(12, 16, 21, 0.85)';
+      mCtx.fillRect(0, 0, w, h);
+
+      // Radar rings
+      mCtx.strokeStyle = 'rgba(0, 217, 255, 0.2)';
+      mCtx.beginPath();
+      mCtx.arc(cx, cy, 26, 0, Math.PI * 2);
+      mCtx.stroke();
+      mCtx.beginPath();
+      mCtx.arc(cx, cy, 48, 0, Math.PI * 2);
+      mCtx.stroke();
+
+      // Exfil marker
+      const ex = cx + (exfilPos.x - camera.position.x) * scale;
+      const ez = cy + (exfilPos.z - camera.position.z) * scale;
+      mCtx.fillStyle = '#00D9FF';
+      mCtx.beginPath();
+      mCtx.arc(ex, ez, 4.5, 0, Math.PI * 2);
+      mCtx.fill();
+
+      // Loot crates
+      mCtx.fillStyle = '#FF8A00';
+      lootCrates.forEach(c => {
+        if (!c.userData.collected) {
+          const lx = cx + (c.position.x - camera.position.x) * scale;
+          const lz = cy + (c.position.z - camera.position.z) * scale;
+          mCtx.fillRect(lx - 2.5, lz - 2.5, 5, 5);
+        }
+      });
+
+      // Enemies
+      mCtx.fillStyle = '#FF3B30';
+      enemies.forEach(e => {
+        if (e.userData.alive) {
+          const ox = cx + (e.position.x - camera.position.x) * scale;
+          const oz = cy + (e.position.z - camera.position.z) * scale;
+          mCtx.beginPath();
+          mCtx.arc(ox, oz, 3.2, 0, Math.PI * 2);
+          mCtx.fill();
+        }
+      });
+
+      // Player triangle
+      mCtx.save();
+      mCtx.translate(cx, cy);
+      mCtx.rotate(-state.yaw);
+      mCtx.fillStyle = '#FFFFFF';
+      mCtx.beginPath();
+      mCtx.moveTo(0, -6);
+      mCtx.lineTo(-4.5, 5);
+      mCtx.lineTo(4.5, 5);
+      mCtx.closePath();
+      mCtx.fill();
+      mCtx.restore();
+    }
+
+    /* =========================================================
+       MAIN GAME LOOP
+    ========================================================== */
+    function gameLoop(now) {
+      if (state.screen !== 'game') return;
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      state.raidTime = Math.max(0, state.raidTime - dt);
+      state.fireCooldown = Math.max(0, state.fireCooldown - dt);
+      state.temp = Math.max(37.6, state.temp - dt * 0.04);
+
+      if (state.firing) triggerFire();
+
+      // Smooth ADS FOV
+      const targetFov = state.ads ? 44 : 72;
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 12);
+      camera.updateProjectionMatrix();
+
+      // Keyboard WASD movement
+      let moveX = state.moveInput.x;
+      let moveZ = state.moveInput.y;
+      if (state.keys['KeyW']) moveZ -= 1;
+      if (state.keys['KeyS']) moveZ += 1;
+      if (state.keys['KeyA']) moveX -= 1;
+      if (state.keys['KeyD']) moveX += 1;
+
+      const speed = state.crouch ? 4.2 : 8.2;
+      const forward = new THREE.Vector3(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
+      const right = new THREE.Vector3(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
+      camera.position.addScaledVector(forward, -moveZ * speed * dt);
+      camera.position.addScaledVector(right, moveX * speed * dt);
+
+      // Clamp world bounds
+      camera.position.x = Math.max(-28, Math.min(28, camera.position.x));
+      camera.position.z = Math.max(-62, Math.min(28, camera.position.z));
+      const targetY = state.crouch ? 1.1 : 1.7;
+      camera.position.y += (targetY - camera.position.y) * Math.min(1, dt * 10);
+
+      // Apply look angles
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = state.yaw;
+      camera.rotation.x = state.pitch;
+
+      // Loot Crate auto-collect
+      lootCrates.forEach(c => {
+        if (!c.userData.collected) {
+          c.rotation.y += dt * 1.4;
+          if (camera.position.distanceTo(c.position) < 2.6) {
+            c.userData.collected = true;
+            c.visible = false;
+            state.loot += c.userData.value;
+            showToast(`CRATE LOOTED +$${c.userData.value.toLocaleString()}`);
+          }
+        }
+      });
+
+      // Enemy Patrol & Fire
+      enemies.forEach(e => {
+        if (!e.userData.alive) return;
+        e.position.x += e.userData.patrolDir * dt * 2.1;
+        if (Math.abs(e.position.x - e.userData.originX) > 4.5) {
+          e.userData.patrolDir *= -1;
+        }
+        e.lookAt(camera.position.x, e.position.y, camera.position.z);
+
+        const dist = e.position.distanceTo(camera.position);
+        if (dist < 28) {
+          e.userData.shootTimer -= dt;
+          if (e.userData.shootTimer <= 0) {
+            e.userData.shootTimer = 2.0 + Math.random() * 1.5;
+            if (Math.random() < 0.65) {
+              applyPlayerDamage(14);
+            }
+          }
+        }
+      });
+
+      // EXFIL Zone check
+      if (camera.position.distanceTo(new THREE.Vector3(exfilPos.x, camera.position.y, exfilPos.z)) < 3.8) {
+        endRaid(true);
+        return;
+      }
+
+      if (state.raidTime <= 0) {
+        endRaid(false);
+        return;
+      }
+
+      if (exfilBeacon) exfilBeacon.rotation.y += dt;
+
+      updateHUD();
+      drawMinimap();
+      renderer.render(scene, camera);
+      gameLoopId = requestAnimationFrame(gameLoop);
+    }
+
+    /* =========================================================
+       CONTROLS (Touch Joystick, Drag Aim, Buttons, Keyboard)
+    ========================================================== */
+    const joyZone = document.getElementById('joystick-zone');
+    const joyKnob = document.getElementById('joystick-knob');
+    let joyTouchId = null;
+
+    function updateJoy(clientX, clientY) {
+      const rect = joyZone.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width / 2 - 18;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      state.moveInput.x = dx / maxR;
+      state.moveInput.y = dy / maxR;
+    }
+
+    joyZone.addEventListener('touchstart', e => {
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      joyTouchId = t.identifier;
+      updateJoy(t.clientX, t.clientY);
+    }, { passive: false });
+    joyZone.addEventListener('touchmove', e => {
+      e.preventDefault();
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyTouchId) updateJoy(t.clientX, t.clientY);
+      }
+    }, { passive: false });
+    joyZone.addEventListener('touchend', e => {
+      joyTouchId = null;
+      joyKnob.style.transform = 'translate(0,0)';
+      state.moveInput.x = 0;
+      state.moveInput.y = 0;
+    });
+
+    // Touch / Mouse drag to look around
+    let dragging = false;
+    let lastX = 0, lastY = 0;
+    const gameContainer = document.getElementById('game-container');
+    gameContainer.addEventListener('mousedown', e => {
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('mousemove', e => {
+      if (!dragging || state.screen !== 'game') return;
+      state.yaw -= (e.clientX - lastX) * 0.004;
+      state.pitch = Math.max(-0.6, Math.min(0.6, state.pitch - (e.clientY - lastY) * 0.003));
+      lastX = e.clientX;
+      lastY = e.clientY;
+    });
+    window.addEventListener('mouseup', () => { dragging = false; });
+
+    let lookTouchId = null;
+    gameContainer.addEventListener('touchstart', e => {
+      const t = e.changedTouches[0];
+      lookTouchId = t.identifier;
+      lastX = t.clientX;
+      lastY = t.clientY;
+    });
+    gameContainer.addEventListener('touchmove', e => {
+      if (state.screen !== 'game') return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookTouchId) {
+          state.yaw -= (t.clientX - lastX) * 0.0055;
+          state.pitch = Math.max(-0.6, Math.min(0.6, state.pitch - (t.clientY - lastY) * 0.004));
+          lastX = t.clientX;
+          lastY = t.clientY;
+        }
+      }
+    });
+    gameContainer.addEventListener('touchend', () => { lookTouchId = null; });
+
+    // Action buttons
+    const btnFire = document.getElementById('btn-fire');
+    btnFire.addEventListener('mousedown', () => { state.firing = true; triggerFire(); });
+    btnFire.addEventListener('mouseup', () => { state.firing = false; });
+    btnFire.addEventListener('touchstart', e => { e.preventDefault(); state.firing = true; triggerFire(); });
+    btnFire.addEventListener('touchend', () => { state.firing = false; });
+
+    document.getElementById('btn-ads').addEventListener('click', () => {
+      state.ads = !state.ads;
+      document.getElementById('btn-ads').classList.toggle('bg-[#00D9FF]/30', state.ads);
+    });
+    document.getElementById('btn-reload').addEventListener('click', triggerReload);
+    document.getElementById('btn-crouch').addEventListener('click', () => {
+      state.crouch = !state.crouch;
+      document.getElementById('btn-crouch').classList.toggle('bg-white/25', state.crouch);
+    });
+
+    // Keyboard support
+    window.addEventListener('keydown', e => {
+      state.keys[e.code] = true;
+      if (e.code === 'Space') { state.firing = true; triggerFire(); }
+      if (e.code === 'KeyR') triggerReload();
+      if (e.code === 'KeyC') state.crouch = !state.crouch;
+    });
+    window.addEventListener('keyup', e => {
+      state.keys[e.code] = false;
+      if (e.code === 'Space') state.firing = false;
+    });
+
+    window.addEventListener('resize', () => {
+      if (renderer && camera) {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      }
+    });
   </script>
 </body>
 </html>
+```
