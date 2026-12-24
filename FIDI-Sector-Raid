@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FIDI Sector Raid — Sample Gameplay Demo</title>
+  <style>
+    :root { --bg:#050A14; --cyan:#00D9FF; --blue:#008CFF; --amber:#FFD54F; --panel:rgba(5,10,20,0.82); }
+    * { box-sizing:border-box; user-select:none; -webkit-tap-highlight-color:transparent; }
+    html,body { margin:0; padding:0; width:100%; height:100%; overflow:hidden; background:var(--bg); color:#E6F4FF; font-family:Inter,system-ui,sans-serif; }
+    canvas { display:block; width:100%; height:100%; }
+    .hud-top { position:fixed; top:10px; left:12px; right:12px; display:flex; justify-content:space-between; gap:8px; pointer-events:none; font-size:12px; }
+    .chip { background:var(--panel); border:1px solid rgba(0,217,255,0.35); padding:6px 10px; border-radius:6px; backdrop-filter:blur(6px); }
+    .reticle { position:fixed; left:50%; top:50%; width:24px; height:24px; transform:translate(-50%,-50%); pointer-events:none; }
+    .reticle::before,.reticle::after { content:""; position:absolute; background:var(--cyan); }
+    .reticle::before { left:11px; top:0; width:2px; height:24px; }
+    .reticle::after { top:11px; left:0; height:2px; width:24px; }
+    .controls { position:fixed; left:12px; right:12px; bottom:12px; display:flex; justify-content:space-between; align-items:flex-end; gap:12px; }
+    .pad { display:grid; grid-template-columns:repeat(3,56px); gap:6px; }
+    .actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; max-width:52vw; }
+    button { background:var(--panel); color:#E6F4FF; border:1px solid var(--blue); border-radius:8px; padding:12px 14px; font-weight:600; font-size:12px; }
+    button.fire { background:var(--amber); color:#050A14; border-color:var(--amber); padding:14px 20px; }
+    button.active { border-color:var(--cyan); box-shadow:0 0 10px rgba(0,217,255,0.4); }
+    .banner { position:fixed; inset:0; display:none; align-items:center; justify-content:center; background:rgba(5,10,20,0.88); }
+    .banner.show { display:flex; }
+    .card { width:min(420px,90vw); background:#091326; border:1px solid var(--cyan); border-radius:12px; padding:20px; text-align:center; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div class="reticle"></div>
+
+  <div class="hud-top">
+    <div class="chip" id="hudLeft">HP 100 | ARM 80 | MAG 30 (AP) | LOOT 0</div>
+    <div class="chip" id="hudRight">PANGKEP QUARRY N-02 | G2 | 39.4°C [NOMINAL]</div>
+  </div>
+
+  <div class="controls">
+    <div class="pad">
+      <div></div><button id="btnFwd">W</button><div></div>
+      <button id="btnLeft">A</button><button id="btnBack">S</button><button id="btnRight">D</button>
+    </div>
+    <div class="actions">
+      <button id="btnFire" class="fire">FIRE</button>
+      <button id="btnReload">RELOAD</button>
+      <button id="btnMed">MEDKIT</button>
+      <button id="btnAmmo">AMMO</button>
+      <button id="btnTemp">SIM >42°C</button>
+    </div>
+  </div>
+
+  <div class="banner" id="endBanner">
+    <div class="card">
+      <h3 id="endTitle">RAID END</h3>
+      <p id="endDetail"></p>
+      <button id="btnRestart" class="fire">DEPLOY ULANG</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("c");
+    const ctx = canvas.getContext("2d");
+    const AMMO = { FMJ:{pen:2,dmg:34}, AP:{pen:4,dmg:38}, HIGH_PEN:{pen:6,dmg:42} };
+    const ZONE_MULT = { HEAD:2.4, TORSO:1.0, ARMS:0.75, LEGS:0.82 };
+
+    let w, h, state, keys = {}, tracers = [], hitFlash = 0;
+
+    function resize() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      w = canvas.width = Math.floor(innerWidth * dpr);
+      h = canvas.height = Math.floor(innerHeight * dpr);
+    }
+    addEventListener("resize", resize);
+    resize();
+
+    function resetRaid() {
+      state = {
+        px: 0, pz: -16, yaw: 0,
+        hp: 100, arm: 80, armorLv: 3, mag: 30, ammo: "AP",
+        grade: 2, tempC: 39.4, simHot: false,
+        loot: [], ended: false, startMs: performance.now(),
+        extract: { x: 0, z: 22, r: 5.5 },
+        covers: [
+          { x: -5, z: -3, w: 3.2, h: 3.2, color: "#1B4F72" },
+          { x: 5.5, z: 4, w: 3.5, h: 3.0, color: "#1B4F72" },
+          { x: 0, z: 11, w: 4.0, h: 2.4, color: "#21618C" }
+        ],
+        enemies: [
+          { id: "FOE-1", x: -3.2, z: 7, hp: 100, arm: 70, alive: true, cd: 1.4 },
+          { id: "FOE-2", x: 3.8, z: 16, hp: 100, arm: 70, alive: true, cd: 1.8 }
+        ]
+      };
+      document.getElementById("endBanner").classList.remove("show");
+    }
+    resetRaid();
+
+    function effectiveGrade() {
+      const t = state.simHot ? 43.6 : state.tempC;
+      return t >= 42.0 ? Math.max(1, state.grade - 1) : state.grade;
+    }
+
+    function resolveHit(zone, ammoKey, armorLv, armorDur) {
+      const a = AMMO[ammoKey];
+      const delta = a.pen - armorLv;
+      const penFactor = delta >= 2 ? 1 : delta === 1 ? 0.85 : delta === 0 ? 0.65 : delta === -1 ? 0.38 : 0.18;
+      const eff = armorDur > 0 ? penFactor : 1;
+      return { dmg: a.dmg * ZONE_MULT[zone] * eff, armDmg: armorDur > 0 ? a.dmg * 0.4 : 0 };
+    }
+
+    function fire() {
+      if (state.ended || state.mag <= 0) return;
+      state.mag--;
+      const fx = Math.sin(state.yaw), fz = Math.cos(state.yaw);
+      let hitEnemy = null, bestDist = 45;
+      for (const e of state.enemies) {
+        if (!e.alive) continue;
+        const dx = e.x - state.px, dz = e.z - state.pz;
+        const dist = Math.hypot(dx, dz);
+        const dot = (dx * fx + dz * fz) / Math.max(dist, 0.001);
+        if (dot > 0.965 && dist < bestDist) { bestDist = dist; hitEnemy = e; }
+      }
+      tracers.push({ x1: w * 0.5, y1: h * 0.82, x2: w * 0.5 + (Math.random() - 0.5) * 18, y2: h * 0.5, life: 0.12 });
+      if (hitEnemy) {
+        const res = resolveHit("TORSO", state.ammo, state.armorLv, hitEnemy.arm);
+        hitEnemy.arm = Math.max(0, hitEnemy.arm - res.armDmg);
+        hitEnemy.hp -= res.dmg;
+        hitFlash = 0.18;
+        if (hitEnemy.hp <= 0) { hitEnemy.alive = false; state.loot.push("CORE_" + hitEnemy.id); }
+      }
+    }
+
+    function project(x, y, z) {
+      const dx = x - state.px, dy = y - 1.6, dz = z - state.pz;
+      const cy = Math.cos(-state.yaw), sy = Math.sin(-state.yaw);
+      const rx = dx * cy - dz * sy, rz = dx * sy + dz * cy;
+      if (rz <= 0.5) return null;
+      const fov = w * 0.78;
+      return { sx: w * 0.5 + (rx / rz) * fov, sy: h * 0.54 - (dy / rz) * fov, rz };
+    }
+
+    function drawBox3D(x, z, bw, bh, fill, stroke) {
+      const pBL = project(x - bw / 2, 0, z), pBR = project(x + bw / 2, 0, z);
+      const pTL = project(x - bw / 2, bh, z), pTR = project(x + bw / 2, bh, z);
+      if (!pBL || !pBR || !pTL || !pTR) return;
+      const fog = Math.max(0.15, 1 - pBL.rz / (effectiveGrade() === 1 ? 26 : 46));
+      ctx.save();
+      ctx.globalAlpha = fog;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.rect(pTL.sx, pTL.sy, pTR.sx - pTL.sx, pBL.sy - pTL.sy);
+      ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    function finishRaid(outcome) {
+      state.ended = true;
+      const sec = Math.round((performance.now() - state.startMs) / 1000);
+      const retained = outcome === "EXTRACTED" ? state.loot : [];
+      const lost = outcome === "EXTRACTED" ? 0 : state.loot.length;
+      document.getElementById("endTitle").textContent = outcome === "EXTRACTED" ? "EXTRACTED" : "KIA — LOOT LOST";
+      document.getElementById("endDetail").textContent =
+        `Durasi ${sec}s | Retained: ${retained.join(", ") || "-"} | Lost Loot: ${lost} | XP: ${outcome === "EXTRACTED" ? 500 + retained.length * 50 : 60}`;
+      document.getElementById("endBanner").classList.add("show");
+    }
+
+    let last = performance.now();
+    function loop(now) {
+      const dt = Math.min((now - last) / 1000, 0.05);
+      last = now;
+      const g = effectiveGrade();
+
+      if (!state.ended) {
+        const turn = (keys["KeyD"] || keys["ArrowRight"] ? 1 : 0) - (keys["KeyA"] || keys["ArrowLeft"] ? 1 : 0);
+        const fwd = (keys["KeyW"] || keys["ArrowUp"] ? 1 : 0) - (keys["KeyS"] || keys["ArrowDown"] ? 1 : 0);
+        state.yaw += turn * 1.9 * dt;
+        const spd = state.simHot ? 5.2 : 6.8;
+        state.px = Math.max(-18, Math.min(18, state.px + Math.sin(state.yaw) * fwd * spd * dt));
+        state.pz = Math.max(-22, Math.min(28, state.pz + Math.cos(state.yaw) * fwd * spd * dt));
+
+        for (const e of state.enemies) {
+          if (!e.alive) continue;
+          e.cd -= dt * (g === 3 ? 1.3 : g === 1 ? 0.65 : 1);
+          const dist = Math.hypot(state.px - e.x, state.pz - e.z);
+          if (e.cd <= 0 && dist < 26) {
+            e.cd = 2.0;
+            const r = resolveHit("TORSO", "FMJ", state.armorLv, state.arm);
+            state.arm = Math.max(0, state.arm - r.armDmg * 0.45);
+            state.hp = Math.max(0, state.hp - r.dmg * 0.35);
+          }
+        }
+        if (state.hp <= 0) finishRaid("KIA");
+        const exDist = Math.hypot(state.px - state.extract.x, state.pz - state.extract.z);
+        if (exDist <= state.extract.r && state.enemies.every(e => !e.alive)) finishRaid("EXTRACTED");
+      }
+
+      // Render langit, tanah bertekstur, fog, cover, AI, tracer
+      const sky = ctx.createLinearGradient(0, 0, 0, h * 0.54);
+      sky.addColorStop(0, "#050A14"); sky.addColorStop(1, "#10263F");
+      ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h * 0.54);
+
+      const ground = ctx.createLinearGradient(0, h * 0.54, 0, h);
+      ground.addColorStop(0, "#142230"); ground.addColorStop(1, "#070D17");
+      ctx.fillStyle = ground; ctx.fillRect(0, h * 0.54, w, h * 0.46);
+
+      ctx.strokeStyle = "rgba(0,217,255,0.12)";
+      for (let z = -16; z <= 28; z += 4) {
+        const p1 = project(-18, 0, z), p2 = project(18, 0, z);
+        if (p1 && p2) { ctx.beginPath(); ctx.moveTo(p1.sx, p1.sy); ctx.lineTo(p2.sx, p2.sy); ctx.stroke(); }
+      }
+
+      const exP = project(state.extract.x, 0.2, state.extract.z);
+      if (exP) { ctx.strokeStyle = "#00D9FF"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(exP.sx, exP.sy, 26, 0, Math.PI * 2); ctx.stroke(); }
+
+      for (const c of state.covers) drawBox3D(c.x, c.z, c.w, c.h, "rgba(0,140,255,0.35)", "#008CFF");
+      for (const e of state.enemies) if (e.alive) drawBox3D(e.x, e.z, 1.3, 2.2, "rgba(255,213,79,0.45)", "#FFD54F");
+
+      tracers = tracers.filter(t => (t.life -= dt) > 0);
+      for (const t of tracers) {
+        ctx.strokeStyle = `rgba(255,213,79,${t.life * 8})`; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2); ctx.stroke();
+      }
+      if (hitFlash > 0) {
+        ctx.fillStyle = `rgba(0,217,255,${hitFlash})`; ctx.fillRect(0, 0, w, h);
+        hitFlash = Math.max(0, hitFlash - dt);
+      }
+
+      const tempShow = state.simHot ? "43.6°C" : "39.4°C";
+      const guardLabel = state.simHot ? "GUARD(>42C)" : "NOMINAL";
+      document.getElementById("hudLeft").textContent =
+        `HP ${Math.round(state.hp)} | ARM ${Math.round(state.arm)} | MAG ${state.mag} (${state.ammo}) | LOOT ${state.loot.length}`;
+      document.getElementById("hudRight").textContent =
+        `PANGKEP QUARRY N-02 | G${g} | ${tempShow} [${guardLabel}]`;
+
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    function bindHold(id, code) {
+      const el = document.getElementById(id);
+      const on = () => keys[code] = true, off = () => keys[code] = false;
+      el.addEventListener("pointerdown", on); el.addEventListener("pointerup", off); el.addEventListener("pointerleave", off);
+    }
+    bindHold("btnFwd", "KeyW"); bindHold("btnBack", "KeyS"); bindHold("btnLeft", "KeyA"); bindHold("btnRight", "KeyD");
+    document.getElementById("btnFire").onclick = fire;
+    document.getElementById("btnReload").onclick = () => state.mag = 30;
+    document.getElementById("btnMed").onclick = () => state.hp = Math.min(100, state.hp + 35);
+    document.getElementById("btnAmmo").onclick = () => {
+      const order = ["FMJ", "AP", "HIGH_PEN"];
+      state.ammo = order[(order.indexOf(state.ammo) + 1) % order.length];
+    };
+    document.getElementById("btnTemp").onclick = (e) => {
+      state.simHot = !state.simHot;
+      e.target.classList.toggle("active", state.simHot);
+    };
+    document.getElementById("btnRestart").onclick = resetRaid;
+    addEventListener("keydown", e => keys[e.code] = true);
+    addEventListener("keyup", e => keys[e.code] = false);
+  </script>
+</body>
+</html>
