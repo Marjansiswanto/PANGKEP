@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>FIDI-SCIE WiFi Radar & Active Bridge</title>
+  <style>
+    :root {
+      --bg: #050d15;
+      --card: #0b1825;
+      --card-2: #0f2133;
+      --line: #1c3a54;
+      --cyan: #00e5ff;
+      --cyan-dim: rgba(0, 229, 255, 0.16);
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --txt: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      background: var(--bg);
+      color: var(--txt);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+    }
+    body {
+      padding-top: max(12px, env(safe-area-inset-top));
+      padding-bottom: max(20px, env(safe-area-inset-bottom));
+      padding-left: max(12px, env(safe-area-inset-left));
+      padding-right: max(12px, env(safe-area-inset-right));
+    }
+    .wrap { max-width: 860px; margin: 0 auto; display: grid; gap: 12px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 14px;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    h1 { font-size: 16px; color: var(--cyan); letter-spacing: 0.3px; }
+    .sub { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+    .badge {
+      font-family: ui-monospace, monospace;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--warn);
+      color: var(--warn);
+      background: rgba(245, 158, 11, 0.08);
+      white-space: nowrap;
+    }
+    .badge.ok {
+      border-color: var(--ok);
+      color: var(--ok);
+      background: rgba(16, 185, 129, 0.1);
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; align-items: center; }
+    button, input, textarea {
+      background: #07131e;
+      color: var(--txt);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 13px;
+    }
+    button { cursor: pointer; font-weight: 600; transition: 0.15s ease; }
+    button:active { transform: scale(0.98); }
+    button.primary { border-color: var(--cyan); color: var(--cyan); background: var(--cyan-dim); }
+    button.ghost { color: var(--muted); }
+    input[type="text"] { flex: 1; min-width: 210px; font-family: ui-monospace, monospace; font-size: 12px; }
+    input[type="file"] { font-size: 12px; padding: 6px; max-width: 100%; }
+    textarea {
+      width: 100%;
+      min-height: 82px;
+      margin-top: 8px;
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .kv {
+      background: #060f17;
+      border: 1px solid #162c3f;
+      border-radius: 9px;
+      padding: 10px;
+    }
+    .k { font-size: 10px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+    .v {
+      font-size: 14px;
+      font-weight: 700;
+      font-family: ui-monospace, monospace;
+      margin-top: 4px;
+      word-break: break-word;
+    }
+    .radar-wrap {
+      display: grid;
+      place-items: center;
+      background: #060f17;
+      border: 1px solid #162c3f;
+      border-radius: 12px;
+      padding: 10px;
+      margin-top: 10px;
+    }
+    canvas { width: 100%; max-width: 340px; height: auto; display: block; }
+    .table-wrap { overflow-x: auto; margin-top: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; font-family: ui-monospace, monospace; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #162c3f; white-space: nowrap; }
+    th { color: var(--muted); font-size: 11px; text-transform: uppercase; }
+    .rssi-strong { color: var(--ok); font-weight: 700; }
+    .rssi-mid { color: var(--warn); font-weight: 700; }
+    .rssi-weak { color: var(--bad); font-weight: 700; }
+    .status-line {
+      margin-top: 8px;
+      font-size: 12px;
+      font-family: ui-monospace, monospace;
+      color: var(--muted);
+    }
+    details summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--cyan);
+      user-select: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <!-- Header & Source Controls -->
+    <section class="card">
+      <div class="header">
+        <div>
+          <h1>FIDI-SCIE Wi-Fi Radar & Bridge</h1>
+          <div class="sub">Single-file HTML offline-ready untuk Android WebView bridge (<code>WifiManager</code>) &amp; impor CSV/JSON.</div>
+        </div>
+        <div id="sourceBadge" class="badge">MENUNGGU DATA</div>
+      </div>
+
+      <div class="row">
+        <button class="primary" id="btnBridgeScan">Baca Bridge Android</button>
+        <button id="btnExportJson">Ekspor JSON</button>
+        <button id="btnExportCsv">Ekspor CSV</button>
+        <button class="ghost" id="btnClear">Bersihkan</button>
+      </div>
+      <div class="status-line" id="statusLine">Siap menerima push dari window.onNativeWifiData(...) atau impor CSV/JSON.</div>
+    </section>
+
+    <!-- Active Wi-Fi Details -->
+    <section class="card">
+      <strong>Koneksi Wi-Fi Aktif</strong>
+      <div class="grid">
+        <div class="kv"><div class="k">SSID</div><div class="v" id="fSsid">-</div></div>
+        <div class="kv"><div class="k">BSSID</div><div class="v" id="fBssid">-</div></div>
+        <div class="kv"><div class="k">RSSI</div><div class="v" id="fRssi">-</div></div>
+        <div class="kv"><div class="k">Freq / Kanal</div><div class="v" id="fFreq">-</div></div>
+        <div class="kv"><div class="k">Link / Speed</div><div class="v" id="fSpeed">-</div></div>
+        <div class="kv"><div class="k">Total AP Terbaca</div><div class="v" id="fCount">0</div></div>
+      </div>
+    </section>
+
+    <!-- Offline Radar Visualization -->
+    <section class="card">
+      <strong>Radar Jarak Sinyal (Estimasi RSSI)</strong>
+      <div class="sub">Cincin dalam: kuat (&ge; -50 dBm) &bull; Tengah: sedang (-51 s/d -75 dBm) &bull; Luar: lemah (&lt; -75 dBm).</div>
+      <div class="radar-wrap">
+        <canvas id="radarCanvas" width="360" height="360"></canvas>
+      </div>
+    </section>
+
+    <!-- Networks Table -->
+    <section class="card">
+      <strong>Daftar Jaringan Hasil Scan</strong>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>SSID</th>
+              <th>BSSID</th>
+              <th>RSSI</th>
+              <th>Freq</th>
+              <th>CH</th>
+              <th>Keamanan</th>
+            </tr>
+          </thead>
+          <tbody id="netBody">
+            <tr><td colspan="6" style="color:#94a3b8;text-align:center;">Belum ada data jaringan.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Fallback Import & Optional Local Endpoint -->
+    <section class="card">
+      <details open>
+        <summary>Fallback: Impor CSV / JSON atau Endpoint HTTP Lokal</summary>
+        <div class="row">
+          <input type="file" id="fileInput" accept=".json,.csv,.txt" />
+        </div>
+        <textarea id="rawInput" placeholder='Paste JSON {"active":{...},"networks":[...]} atau CSV: ssid,bssid,rssi,freq_mhz,channel'></textarea>
+        <div class="row">
+          <button class="primary" id="btnApplyRaw">Terapkan Data Manual</button>
+        </div>
+        <div class="row">
+          <input type="text" id="httpUrl" value="http://127.0.0.1:8080/api/wifi/active" />
+          <button id="btnFetchHttp">Cek HTTP Lokal</button>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <script>
+    let currentState = { active: {}, networks: [], updated_at: null, source: "none" };
+
+    const badgeEl = document.getElementById("sourceBadge");
+    const statusEl = document.getElementById("statusLine");
+    const netBody = document.getElementById("netBody");
+    const canvas = document.getElementById("radarCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function freqToChannel(freq) {
+      const f = Number(freq);
+      if (!Number.isFinite(f)) return "";
+      if (f === 2484) return 14;
+      if (f >= 2412 && f <= 2472) return Math.round((f - 2407) / 5);
+      if (f >= 5180 && f <= 5825) return Math.round((f - 5000) / 5);
+      if (f >= 5955 && f <= 7115) return Math.round((f - 5950) / 5);
+      return "";
+    }
+
+    function hashAngle(str) {
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return ((h >>> 0) % 360) * (Math.PI / 180);
+    }
+
+    function setBadge(label, ok = false) {
+      badgeEl.textContent = label;
+      badgeEl.className = ok ? "badge ok" : "badge";
+    }
+
+    function setStatus(msg) {
+      statusEl.textContent = msg;
+    }
+
+    function normalizeNetwork(item) {
+      const ssid = String(item.ssid ?? item.SSID ?? "(tersembunyi)").replace(/^"|"$/g, "");
+      const bssid = String(item.bssid ?? item.BSSID ?? "-");
+      const rssi = Number(item.rssi ?? item.level ?? item.RSSI ?? -100);
+      const freq = Number(item.freq_mhz ?? item.frequency ?? item.freq ?? 0) || "";
+      const ch = item.channel ?? item.ch ?? (freq ? freqToChannel(freq) : "");
+      const caps = String(item.capabilities ?? item.security ?? item.auth ?? "-");
+      const linkSpeed = item.link_speed_mbps ?? item.linkSpeed ?? "";
+      return { ssid, bssid, rssi, freq_mhz: freq, channel: ch, capabilities: caps, link_speed_mbps: linkSpeed };
+    }
+
+    function parseCsv(text) {
+      const lines = text.split(/
+?
+/).map(l => l.trim()).filter(Boolean);
+      if (!lines.length) return [];
+      const firstLower = lines[0].toLowerCase();
+      const hasHeader = firstLower.includes("ssid") || firstLower.includes("bssid") || firstLower.includes("rssi");
+      const dataLines = hasHeader ? lines.slice(1) : lines;
+      return dataLines.map(line => {
+        const cols = line.split(",").map(c => c.trim().replace(/^"|"$/g, ""));
+        return normalizeNetwork({
+          ssid: cols[0] || "(tanpa nama)",
+          bssid: cols[1] || "-",
+          rssi: Number(cols[2]) || -100,
+          freq_mhz: Number(cols[3]) || "",
+          channel: cols[4] || "",
+          capabilities: cols[5] || "-"
+        });
+      });
+    }
+
+    function applyPayload(raw, sourceLabel) {
+      let data = raw;
+      if (typeof raw === "string") {
+        const trimmed = raw.trim();
+        if (!trimmed) return;
+        try {
+          data = JSON.parse(trimmed);
+        } catch {
+          const parsedNets = parseCsv(trimmed);
+          data = { active: parsedNets[0] || {}, networks: parsedNets };
+        }
+      }
+
+      const nets = Array.isArray(data?.networks)
+        ? data.networks.map(normalizeNetwork)
+        : (Array.isArray(data) ? data.map(normalizeNetwork) : (data?.ssid || data?.SSID ? [normalizeNetwork(data)] : []));
+
+      const activeRaw = data?.active && Object.keys(data.active).length ? data.active : (nets[0] || {});
+      const active = Object.keys(activeRaw).length ? normalizeNetwork(activeRaw) : {};
+
+      nets.sort((a, b) => b.rssi - a.rssi);
+
+      currentState = {
+        active,
+        networks: nets,
+        updated_at: new Date().toISOString(),
+        source: sourceLabel
+      };
+
+      renderAll();
+      setBadge(sourceLabel, nets.length > 0 || Boolean(active.ssid));
+      setStatus(`Update ${new Date().toLocaleTimeString()} • ${nets.length} AP • sumber: ${sourceLabel}`);
+    }
+
+    function renderAll() {
+      const a = currentState.active;
+      document.getElementById("fSsid").textContent = a.ssid || "-";
+      document.getElementById("fBssid").textContent = a.bssid || "-";
+      document.getElementById("fRssi").textContent = Number.isFinite(a.rssi) ? `${a.rssi} dBm` : "-";
+      document.getElementById("fFreq").textContent = (a.freq_mhz || a.channel)
+        ? `${a.freq_mhz || "?"} MHz / CH ${a.channel || "?"}`
+        : "-";
+      document.getElementById("fSpeed").textContent = a.link_speed_mbps ? `${a.link_speed_mbps} Mbps` : "-";
+      document.getElementById("fCount").textContent = String(currentState.networks.length);
+
+      if (!currentState.networks.length) {
+        netBody.innerHTML = '<tr><td colspan="6" style="color:#94a3b8;text-align:center;">Belum ada data jaringan.</td></tr>';
+      } else {
+        netBody.innerHTML = currentState.networks.map(n => {
+          const cls = n.rssi >= -55 ? "rssi-strong" : (n.rssi >= -75 ? "rssi-mid" : "rssi-weak");
+          return `<tr>
+            <td>${escapeHtml(n.ssid)}</td>
+            <td>${escapeHtml(n.bssid)}</td>
+            <td class="${cls}">${Number.isFinite(n.rssi) ? n.rssi + " dBm" : "-"}</td>
+            <td>${n.freq_mhz || "-"}</td>
+            <td>${n.channel || "-"}</td>
+            <td>${escapeHtml(n.capabilities)}</td>
+          </tr>`;
+        }).join("");
+      }
+
+      drawRadar(currentState.networks);
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, m => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[m]));
+    }
+
+    function drawRadar(networks) {
+      const w = canvas.width, h = canvas.height;
+      const cx = w / 2, cy = h / 2, maxR = 148;
+      ctx.clearRect(0, 0, w, h);
+
+      // Rings
+      const rings = [
+        { r: maxR * 0.33, label: "-50 dBm" },
+        { r: maxR * 0.66, label: "-70 dBm" },
+        { r: maxR, label: "-95 dBm" }
+      ];
+      ctx.strokeStyle = "#1c3a54";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#64748b";
+      ctx.font = "10px ui-monospace, monospace";
+      rings.forEach(ring => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, ring.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillText(ring.label, cx + 4, cy - ring.r + 12);
+      });
+
+      // Crosshair
+      ctx.beginPath();
+      ctx.moveTo(cx - maxR, cy); ctx.lineTo(cx + maxR, cy);
+      ctx.moveTo(cx, cy - maxR); ctx.lineTo(cx, cy + maxR);
+      ctx.stroke();
+
+      // Center device dot
+      ctx.fillStyle = "#00e5ff";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Plot APs
+      networks.forEach(n => {
+        const clamped = Math.max(-95, Math.min(-30, Number.isFinite(n.rssi) ? n.rssi : -95));
+        const norm = (-30 - clamped) / 65; // 0 strong -> 1 weak
+        const dist = 16 + norm * (maxR - 20);
+        const angle = hashAngle(n.bssid !== "-" ? n.bssid : n.ssid);
+        const x = cx + Math.cos(angle) * dist;
+        const y = cy + Math.sin(angle) * dist;
+
+        const color = n.rssi >= -55 ? "#10b981" : (n.rssi >= -75 ? "#f59e0b" : "#ef4444");
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(x, y, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "10px ui-monospace, monospace";
+        ctx.fillText(`${n.ssid.slice(0, 14)} (${n.rssi})`, x + 7, y + 3);
+      });
+    }
+
+    function downloadFile(name, content, type) {
+      const blob = new Blob([content], { type });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Hook utama yang dipanggil oleh Kotlin WebView: evaluateJavascript("window.onNativeWifiData(...)")
+    window.onNativeWifiData = function(payload) {
+      applyPayload(payload, "ANDROID BRIDGE");
+    };
+
+    function readFromBridge() {
+      if (window.AndroidWifiBridge && typeof window.AndroidWifiBridge.getActiveWifiJson === "function") {
+        try {
+          applyPayload(window.AndroidWifiBridge.getActiveWifiJson(), "ANDROID BRIDGE");
+          return;
+        } catch (e) {
+          setStatus("Bridge ditemukan tapi gagal dibaca: " + e.message);
+        }
+      } else {
+        setStatus("Bridge Android belum terpasang. Gunakan impor CSV/JSON atau bungkus di WebView APK.");
+        setBadge("OFFLINE / FALLBACK", false);
+      }
+    }
+
+    document.getElementById("btnBridgeScan").addEventListener("click", readFromBridge);
+    document.getElementById("btnApplyRaw").addEventListener("click", () => {
+      const val = document.getElementById("rawInput").value;
+      if (val.trim()) applyPayload(val, "MANUAL IMPORT");
+    });
+    document.getElementById("fileInput").addEventListener("change", (ev) => {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => applyPayload(String(reader.result || ""), "FILE " + file.name.toUpperCase());
+      reader.readAsText(file);
+    });
+    document.getElementById("btnFetchHttp").addEventListener("click", async () => {
+      const url = document.getElementById("httpUrl").value.trim();
+      if (!url) return;
+      try {
+        const res = await fetch(url, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const json = await res.json();
+        applyPayload(json, "HTTP LOKAL");
+      } catch (e) {
+        setStatus("HTTP lokal gagal (" + e.message + "). Jalur utama tetap Android WebView bridge / CSV.");
+      }
+    });
+    document.getElementById("btnExportJson").addEventListener("click", () => {
+      downloadFile("fidi_wifi_snapshot.json", JSON.stringify(currentState, null, 2), "application/json");
+    });
+    document.getElementById("btnExportCsv").addEventListener("click", () => {
+      const header = "ssid,bssid,rssi,freq_mhz,channel,capabilities";
+      const rows = currentState.networks.map(n =>
+        `"${n.ssid.replace(/"/g,'""')}","${n.bssid}",${n.rssi},${n.freq_mhz},${n.channel},"${n.capabilities.replace(/"/g,'""')}"`
+      );
+      downloadFile("fidi_wifi_snapshot.csv", [header, ...rows].join("\n"), "text/csv");
+    });
+    document.getElementById("btnClear").addEventListener("click", () => {
+      currentState = { active: {}, networks: [], updated_at: null, source: "none" };
+      renderAll();
+      setBadge("MENUNGGU DATA", false);
+      setStatus("Tampilan dibersihkan.");
+    });
+
+    // Init
+    drawRadar([]);
+    if (window.AndroidWifiBridge && typeof window.AndroidWifiBridge.getActiveWifiJson === "function") {
+      readFromBridge();
+    }
+  </script>
+</body>
+</html>
