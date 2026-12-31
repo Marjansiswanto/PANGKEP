@@ -21,7 +21,7 @@
   font-family: "Optimistic Mono", ui-monospace, monospace;
 }
 </style><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>World Shipping Map — Live AIS Global v5.2 — Jalur + Kapal Dijamin Tampil</title>
+<title>World Shipping Map — Live AIS Global v5.3 — Default Pelabuhan Makassar</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
 <style>
 :root{--bg:#06121d;--panel:#0b1c2b;--line:#1d3a4f;--txt:#e6f3ff;--mut:#8fb3cc;--ok:#18c98b;--warn:#ffb020;--port:#ff7a59;--err:#ff5964}
@@ -45,7 +45,7 @@ label{display:inline-flex;gap:5px;align-items:center;color:var(--mut);font-size:
 <h1>WORLD SHIPPING MAP<small>Live AIS Global • Jalur Pelayaran • Pelabuhan Dunia</small></h1>
 <span id="statusPill" class="pill">LIVE ONLY • IDLE</span>
 <select id="sectorSel">
-<option value="10,20,2.5">🌍 Dunia — Semua Samudra</option>
+<option value="-5.12,119.40,12" selected>📍 Pelabuhan Makassar — DEFAULT</option><option value="10,20,2.5">🌍 Dunia — Semua Samudra</option>
 <option value="-6.10,106.88,12">Tanjung Priok / Teluk Jakarta</option>
 <option value="1.25,103.80,9">Selat Malaka / Singapura</option>
 <option value="30.5,32.3,7">Terusan Suez / Laut Merah</option>
@@ -66,11 +66,12 @@ label{display:inline-flex;gap:5px;align-items:center;color:var(--mut);font-size:
 <input id="searchVessel" placeholder="Cari kapal: nama / MMSI (Enter)" style="min-width:190px;flex:1"/>
 <input id="customVesselUrl" type="url" placeholder="Custom CORS AIS JSON URL (opsional)" style="min-width:210px;flex:1"/>
 <input id="owToken" type="password" placeholder="Open Waters token (opsional, untuk limit lebih besar)" style="min-width:200px"/>
-<button id="btnHotspots" type="button" style="border-color:#ffb020;color:#ffb020">🚢 Muat Kapal di Jalur Utama</button><button id="btnRefresh" type="button">Fetch Now</button><button id="btnPause" type="button">Pause</button><button id="btnInspector" type="button">Inspector</button>
+<button id="btnHotspots" type="button" style="border-color:#ffb020;color:#ffb020">🚢 Muat Kapal Makassar + Jalur Utama</button><button id="btnRefresh" type="button">Fetch Now</button><button id="btnPause" type="button">Pause</button><button id="btnInspector" type="button">Inspector</button>
 <span id="metrics" class="pill">AIS: 0 • Berlayar: 0 • Labuh: 0 • Pelabuhan: 0</span>
 <span id="errText" class="pill err" style="display:none"></span><span id="debugLine" class="pill" style="max-width:520px;overflow:hidden;text-overflow:ellipsis">Menunggu fetch…</span>
 </header>
 <div class="workspace"><div id="map"></div>
+<div id="diagBox" style="position:absolute;left:10px;bottom:150px;z-index:900;background:rgba(0,0,0,.85);border:1px solid #ffb020;border-radius:10px;padding:8px 10px;font-size:11px;max-width:340px;max-height:180px;overflow:auto;color:#ffe9b0"><b>📋 DIAGNOSA LIVE</b><div>Membuka…</div></div>
 <div class="src" id="srcBox"><b>Sumber Live</b><br>• <b>Open Waters AIS</b> — global, gratis personal (anonim, rate-limit)<br>• <b>Digitraffic</b> — Finlandia saja<br>• <b>Custom URL</b> — proxy / provider berbayar kamu<br><span style="color:var(--mut)">Cakupan = cakupan receiver. Laut tanpa receiver = kosong, bukan berarti tidak ada kapal.</span></div>
 <div class="legend"><b>Legenda</b><br><span class="dot" style="background:#18c98b"></span>Berlayar<br><span class="dot" style="background:#ffb020"></span>Labuh / Lambat<br><span class="dot" style="background:#ff7a59"></span>Di Pelabuhan<br><span style="color:#7dd3fc">— — —</span> Jalur pelayaran utama</div>
 <aside class="list"><h3>Kapal di viewport <span id="listCount"></span></h3><div id="listBody" style="color:var(--mut)">Belum ada data live.</div></aside>
@@ -98,7 +99,7 @@ const LANES=[
 {n:"Australia → Selat Malaka",pts:[[-33,115],[-20,110],[-10,105],[0,100],[5,97]]},
 {n:"Laut Hitam → Bosphorus → Mediterania",pts:[[44,30],[41,29],[40,27],[38,25],[36,20]]},
 ];
-const map=L.map("map",{worldCopyJump:true}).setView([10,20],2.5);
+const map=L.map("map",{worldCopyJump:true}).setView([-5.12,119.40],12); // DEFAULT: Pelabuhan Makassar
 const osm=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19}).addTo(map);
 const sat=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19});
 const sea=L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png",{maxZoom:18,opacity:.9}).addTo(map);
@@ -144,9 +145,22 @@ function refresh(){const arr=[...vesselMap.values()].map(x=>x.data).filter(v=>(f
 function rerender(){for(const e of vesselMap.values()){const show=(filter==="ALL"||e.data.status===filter)&&(typeFilter==="ALL"||e.data.typeGroup===typeFilter);if(show&&!vesselLayer.hasLayer(e.marker))vesselLayer.addLayer(e.marker);if(!show&&vesselLayer.hasLayer(e.marker))vesselLayer.removeLayer(e.marker)}refresh()}
 function setStatus(t,c=""){el.status.textContent=t;el.status.className=`pill ${c}`}
 function setError(m){el.err.style.display=m?"inline-block":"none";el.err.textContent=m||""}
-async function fetchJson(url,timeout=15000){const c=new AbortController();const k=setTimeout(()=>c.abort(),timeout);const t0=performance.now();try{const r=await fetch(url,{cache:"no-store",signal:c.signal,headers:{"Accept":"application/json"}});if(!r.ok)throw new Error(`HTTP ${r.status}`);return{data:await r.json(),latency:Math.round(performance.now()-t0)}}finally{clearTimeout(k)}}
-// FIX v5.2: jangan fetch 1 bbox sebesar dunia — API menolak / kosong.
-// Pecah viewport jadi kotak-kotak max ~20 derajat, fetch paralel per kotak.
+async function fetchJson(url,timeout=15000){
+  // Percobaan 1: langsung. Percobaan 2-3: lewat proxy CORS publik (untuk API yang menolak browser).
+  const attempts=[url, `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`, `https://corsproxy.io/?url=${encodeURIComponent(url)}`];
+  let lastErr=null;
+  for(let i=0;i<attempts.length;i++){
+    const c=new AbortController(); const k=setTimeout(()=>c.abort(),timeout);
+    const t0=performance.now();
+    try{
+      const r=await fetch(attempts[i],{cache:"no-store",signal:c.signal,headers:{"Accept":"application/json"}});
+      if(!r.ok) throw new Error(`HTTP ${r.status} (jalur ${i===0?"langsung":("proxy "+i)})`);
+      const data=await r.json();
+      return {data, latency:Math.round(performance.now()-t0), via:i===0?"langsung":"proxy "+i};
+    }catch(e){ lastErr=e; } finally{ clearTimeout(k); }
+  }
+  throw lastErr||new Error("fetch gagal");
+}
 async function fetchOpenWatersChunk(minLat,minLon,maxLat,maxLon){
   const tok=el.token.value.trim();
   let url=`https://ais.openwaters.io/v1/vessels?bbox=${minLat.toFixed(2)},${minLon.toFixed(2)},${maxLat.toFixed(2)},${maxLon.toFixed(2)}&limit=500`;
@@ -185,7 +199,7 @@ const HOTSPOTS=[
 async function fetchHotspots(){
   setStatus("MEMUAT JALUR UTAMA…",""); setError("");
   const out=[]; const errs=[];
-  const results=await Promise.allSettled(HOTSPOTS.map(hs=>fetchOpenWatersChunk(hs.lat-2.5,hs.lon-2.5,hs.lat+2.5,hs.lon+2.5)));
+  const results=await Promise.allSettled(HOTSPOTS.map(hs=>fetchOpenWatersChunk(hs.lat-1.5,hs.lon-1.5,hs.lat+1.5,hs.lon+1.5)));
   results.forEach((r,i)=>{ if(r.status==="fulfilled") out.push(...r.value); else errs.push(HOTSPOTS[i].n+": "+(r.reason?.message||r.reason)) });
   const seen=new Map(); for(const v of out) if(!seen.has(v.id)) seen.set(v.id,v);
   const items=[...seen.values()]; items.forEach(upsert);
@@ -202,6 +216,7 @@ async function fetchVessels(){const out=[];const errs=[];try{out.push(...await f
 const seen=new Map();for(const v of out){if(!seen.has(v.id))seen.set(v.id,v)}return{items:[...seen.values()],errs}}
 async function fetchAircraft(){if(!el.chkAdsb.checked)return[];const c=map.getCenter();try{const {data}=await fetchJson(`https://api.adsb.lol/v2/point/${c.lat.toFixed(4)}/${c.lng.toFixed(4)}/150`);return (Array.isArray(data?.ac)?data.ac:[]).filter(a=>a&&a.hex).map(a=>({id:a.hex,name:String(a.flight||a.hex).trim(),lat:Number(a.lat),lon:Number(a.lon),speed:Number(a.gs)||0,heading:Number(a.track)||0}))}catch(e){return[]}}
 async function poll(){if(paused)return;if(!navigator.onLine){setStatus("OFFLINE • NO DATA","err");setError("Perangkat offline");return}const {items,errs}=await fetchVessels();const air=await fetchAircraft();items.forEach(upsert);air.forEach(a=>{const icon=L.divIcon({className:"",html:`<div style="transform:rotate(${a.heading}deg);color:#38bdf8;font-size:15px">▲</div>`,iconSize:[16,16],iconAnchor:[8,8]});let e=airMap.get(a.id);if(!e){e={marker:L.marker([a.lat,a.lon],{icon}).bindPopup(`<b>${esc(a.name)}</b>`).addTo(airLayer),ts:Date.now()};airMap.set(a.id,e)}else{e.marker.setLatLng([a.lat,a.lon]).setIcon(icon);e.ts=Date.now()}});const now=Date.now();for(const [id,e] of vesselMap){if(now-e.ts>TTL){vesselLayer.removeLayer(e.marker);vesselMap.delete(id)}}rxTotal+=items.length;rerender();if(el.inspector.classList.contains("open"))el.inspectorBody.textContent=JSON.stringify(lastDebug,null,2);
+logDiag(`Poll selesai: ${items.length} kapal baru • total di peta: ${vesselMap.size} • OpenWaters via: ${lastDebug.openwaters?.via||"-"}`);
 if(items.length===0&&vesselMap.size===0){backoff=backoff?Math.min(backoff*2,60000):8000;setStatus("LIVE • 0 KAPAL DI VIEWPORT","err");setError((errs.join(" | ")||"Tidak ada kapal di viewport / cakupan receiver kosong. ")+"Geser ke pelabuhan atau jalur pelayaran.")}else{backoff=0;setStatus(vesselMap.size?"LIVE DATA OK":"LIVE OK • 0 DI VIEWPORT",vesselMap.size?"ok":"");setError(errs.join(" | "))}}
 function schedule(){clearTimeout(timer);if(document.hidden||paused)return;timer=setTimeout(async()=>{await poll();schedule()},12000+backoff)}
 async function searchVessel(){const qv=el.search.value.trim();if(!qv)return;try{const tok=el.token.value.trim();let url=`https://ais.openwaters.io/v1/vessels?q=${encodeURIComponent(qv)}&limit=20`;if(tok)url+=`&key=${encodeURIComponent(tok)}`;const {data}=await fetchJson(url);const arr=Array.isArray(data)?data:(data?.vessels||[]);if(!arr.length){alert("Tidak ditemukan: "+qv);return}const v=arr[0];const n=normalize(v.mmsi,v.name,v.lat,v.lon,v.sog,v.cog,v.heading,v.nav_status,{dest:v.destination,source:"Open Waters search"});if(n){upsert(n);map.setView([n.lat,n.lon],10);setTimeout(()=>{const e=vesselMap.get(n.id);if(e)e.marker.openPopup()},300)}}catch(e){alert("Pencarian gagal: "+e.message)}}
@@ -218,5 +233,7 @@ el.btnRefresh.onclick=()=>{poll();schedule()};el.btnPause.onclick=()=>{paused=!p
 el.btnInspector.onclick=()=>{el.inspector.classList.toggle("open");el.inspectorBody.textContent=JSON.stringify(lastDebug,null,2)};el.btnCloseInspector.onclick=()=>el.inspector.classList.remove("open");
 map.on("moveend",()=>{clearTimeout(moveTimer);moveTimer=setTimeout(()=>{poll();schedule()},800)});
 document.addEventListener("visibilitychange",()=>{if(document.hidden)clearTimeout(timer);else if(!paused){poll();schedule()}});
-drawStatic();poll();schedule();fetchHotspots(); // tampilkan kapal langsung, jangan tunggu user zoom
+drawStatic(); logDiag("Default: Pelabuhan Makassar (-5.12, 119.40) zoom 12");
+logDiag("Mencoba: Open Waters REST (langsung + proxy) + WebSocket stream…");
+startWS(); poll(); schedule(); fetchHotspots();
 </script><script>(function(){var loc=location.href.replace(/#.*$/,"");var ATTR_NAMES=["data-product-id","data-productid","data-product_id","product-id","productid","product_id","data-source-entity-id","source-entity-id","source_entity_id","data-product","data-metadata","data-meta"];var DATASET_KEYS=["productId","productid","product_id","sourceEntityId","sourceentityid","source_entity_id","product","metadata","meta"];function readProductId(value){if(typeof value!=="string"||value.length===0)return null;if(/^[0-9]{6,}$/.test(value))return value;var match=value.match(/(?:product(?:_|-)?id|source(?:_|-)?entity(?:_|-)?id)["'=:\s]+([0-9]{6,})/i);return match?match[1]:null}function extractProductId(start){for(var node=start;node&&node!==document.body;node=node.parentElement){for(var i=0;i<ATTR_NAMES.length;i++){var attrValue=node.getAttribute&&node.getAttribute(ATTR_NAMES[i]);var attrProductId=readProductId(attrValue);if(attrProductId)return attrProductId}var dataset=node.dataset||null;if(dataset){for(var j=0;j<DATASET_KEYS.length;j++){var dataValue=dataset[DATASET_KEYS[j]];var dataProductId=readProductId(dataValue);if(dataProductId)return dataProductId}}}return null}function isInlineMediaSlotElement(node){return !!(node&&node.getAttribute&&node.getAttribute("data-clippy-inline-media-slot")!==null)}function findInlineMediaSlot(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(isInlineMediaSlotElement(node))return node}return null}function readInlineMediaUrl(node){if(!node)return null;return node.getAttribute&&((node.getAttribute("data-clippy-inline-media-url")||node.getAttribute("data-url")||node.getAttribute("data_url")))||node.href||null}function stripHash(url){return String(url).replace(/#.*$/,"")}function urlsMatch(a,b){if(!a||!b)return false;try{return stripHash(new URL(a,loc).href)===stripHash(new URL(b,loc).href)}catch(_){return stripHash(a)===stripHash(b)}}function isFirstPartyReelUrl(value){try{var url=new URL(value,loc);if(url.protocol!=="https:")return false;var host=url.hostname.toLowerCase();var supported=host==="instagram.com"||host.endsWith(".instagram.com")||host==="facebook.com"||host.endsWith(".facebook.com");return supported&&/\/reels?\//i.test(url.pathname)}catch(_){return false}}function isInlineMediaUrlClick(node,href){var slot=findInlineMediaSlot(node);if(!slot)return false;var slotUrl=readInlineMediaUrl(slot);if(slotUrl)return urlsMatch(href,slotUrl);return isFirstPartyReelUrl(href)}function findDataHref(start){for(var node=start;node&&node!==document.body;node=node.parentElement){if(node.getAttribute){var href=node.getAttribute("data-href")||node.getAttribute("data-url");if(href)return{href:href,node:node}}}return null}var nativeOpen=window.open;window.open=function(url){if(parent!==window&&typeof url==="string"&&/^https?:\/\//.test(url)){if(navigator.userActivation&&navigator.userActivation.isActive)parent.postMessage({type:"ecto:usercontent-link-click",href:url},"*");return null}return nativeOpen?nativeOpen.apply(window,arguments):null};document.addEventListener("click",function(e){var target=e.target instanceof Element?e.target:null;if(!target)return;if(parent===window)return;var a=target.closest?target.closest("a[href]"):null;if(a&&a.href&&/^https?:\/\//.test(a.href)&&a.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(a,a.href))return;var productId=extractProductId(target)||extractProductId(a);if(productId){e.preventDefault();parent.postMessage({type:"ecto-artifact-link-click",productId:productId},"*");return}e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:a.href},"*");return}var dataHref=findDataHref(target);if(dataHref&&/^https?:\/\//.test(dataHref.href)&&dataHref.href.replace(/#.*$/,"")!==loc){if(isInlineMediaUrlClick(dataHref.node,dataHref.href))return;e.preventDefault();parent.postMessage({type:"ecto:usercontent-link-click",href:dataHref.href},"*")}},true)})();</script><script>(function(){var FOCUS_TYPE="ecto:artifact-focus-request";var CLOSE_TYPE="ecto:artifact-close-request";function focusArtifactDocument(){var body=document.body;if(!body)return;try{window.focus();}catch(e){}if(!body.hasAttribute("tabindex"))body.setAttribute("tabindex","-1");try{body.focus({preventScroll:true});}catch(e){try{body.focus();}catch(e2){}}}window.addEventListener("message",function(event){if(event.source!==window.parent)return;var data=event.data;if(!data||typeof data!=="object"||data.type!==FOCUS_TYPE)return;if(document.readyState==="loading"){document.addEventListener("DOMContentLoaded",focusArtifactDocument,{once:true});return;}focusArtifactDocument();});window.addEventListener("keydown",function(event){if(event.key!=="Escape")return;window.setTimeout(function(){if(event.defaultPrevented)return;window.parent.postMessage({type:CLOSE_TYPE},"*");},0);});})();</script></body></html>
