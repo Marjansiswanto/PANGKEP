@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Tactical Maritime & Air HUD v3 — LIVE ONLY</title>
+  <title>Tactical Maritime & Air HUD v3.1 — LIVE ONLY</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     :root {
@@ -64,9 +64,9 @@
       position: fixed;
       right: 10px;
       bottom: 10px;
-      width: min(420px, calc(100vw - 20px));
-      max-height: 42vh;
-      background: rgba(13, 23, 34, 0.95);
+      width: min(440px, calc(100vw - 20px));
+      max-height: 44vh;
+      background: rgba(13, 23, 34, 0.96);
       border: 1px solid var(--line);
       border-radius: 8px;
       padding: 8px;
@@ -117,7 +117,7 @@
     <div id="map"></div>
     <aside id="inspector" class="inspector">
       <div class="inspector-head">
-        <strong>Inspector JSON (Raw Live Payload)</strong>
+        <strong>Inspector JSON (Per-Source Live Diagnostics)</strong>
         <button id="btnCloseInspector" type="button">Tutup</button>
       </div>
       <pre id="inspectorBody">Belum ada payload diterima.</pre>
@@ -128,10 +128,11 @@
   <script>
     const TTL_MS = 15 * 60 * 1000;
     const MAX_TRAIL_PTS = 25;
+    const PREF_KEY = "fidi_hud_v3_prefs";
 
     const map = L.map("map").setView([-6.16, 106.72], 13);
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(map);
-    const nauticalLayer = L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(map);
+    L.tileLayer("https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png", { maxZoom: 18 }).addTo(map);
 
     const airLayer = L.layerGroup().addTo(map);
     const vesselLayer = L.layerGroup().addTo(map);
@@ -141,12 +142,14 @@
     const vesselMap = new Map();
     const trailMap = new Map();
 
+    // Controller terpisah per sumber agar tidak saling membatalkan
+    const controllers = { adsb: null, ais: null };
+
     let rxTotal = 0;
     let paused = false;
     let backoffMs = 0;
     let timer = null;
     let moveTimer = null;
-    let activeController = null;
     let lastRawDebug = { adsb: null, ais: null };
 
     const el = {
@@ -168,6 +171,45 @@
       inspectorBody: document.getElementById("inspectorBody"),
     };
 
+    function loadPrefs() {
+      try {
+        const p = JSON.parse(localStorage.getItem(PREF_KEY) || "{}");
+        if (p.sector) el.sector.value = p.sector;
+        if (typeof p.adsb === "boolean") el.chkAdsb.checked = p.adsb;
+        if (typeof p.ground === "boolean") el.chkGround.checked = p.ground;
+        if (typeof p.digi === "boolean") el.chkDigi.checked = p.digi;
+        if (typeof p.trails === "boolean") el.chkTrails.checked = p.trails;
+        if (typeof p.customUrl === "string") el.customUrl.value = p.customUrl;
+        const [lat, lon, z] = el.sector.value.split(",").map(Number);
+        if (Number.isFinite(lat) && Number.isFinite(lon) && Number.isFinite(z)) {
+          map.setView([lat, lon], z);
+        }
+      } catch (_) {}
+    }
+
+    function savePrefs() {
+      try {
+        localStorage.setItem(PREF_KEY, JSON.stringify({
+          sector: el.sector.value,
+          adsb: el.chkAdsb.checked,
+          ground: el.chkGround.checked,
+          digi: el.chkDigi.checked,
+          trails: el.chkTrails.checked,
+          customUrl: el.customUrl.value.trim(),
+        }));
+      } catch (_) {}
+    }
+
+    function isAllowedLiveUrl(raw) {
+      try {
+        const u = new URL(raw);
+        if (location.protocol === "https:" && u.protocol !== "https:") return false;
+        return u.protocol === "https:" || u.protocol === "http:";
+      } catch (_) {
+        return false;
+      }
+    }
+
     function setStatus(text, cls = "") {
       el.status.textContent = text;
       el.status.className = `pill ${cls}`;
@@ -188,18 +230,24 @@
       el.inspectorBody.textContent = JSON.stringify(lastRawDebug, null, 2);
     }
 
-    async function fetchJsonLive(url, timeoutMs = 9000) {
-      if (activeController) activeController.abort();
-      activeController = new AbortController();
+    async function fetchJsonSource(channel, url, timeoutMs = 10000) {
+      if (controllers[channel]) controllers[channel].abort();
+      const ctrl = new AbortController();
+      controllers[channel] = ctrl;
       const t0 = performance.now();
-      const killer = setTimeout(() => activeController.abort(), timeoutMs);
+      const killer = setTimeout(() => ctrl.abort(), timeoutMs);
       try {
-        const res = await fetch(url, { cache: "no-store", signal: activeController.signal });
+        const res = await fetch(url, { cache: "no-store", signal: ctrl.signal });
         const latencyMs = Math.round(performance.now() - t0);
         if (!res.ok) throw new Error(`HTTP ${res.status} (${latencyMs}ms)`);
         return { data: await res.json(), latencyMs };
+      } catch (e) {
+        const latencyMs = Math.round(performance.now() - t0);
+        if (e.name === "AbortError") throw new Error(`${channel.toUpperCase()} timeout/abort (${latencyMs}ms)`);
+        throw new Error(`${channel.toUpperCase()} ${e.message || "Failed to fetch"} (${latencyMs}ms)`);
       } finally {
         clearTimeout(killer);
+        if (controllers[channel] === ctrl) controllers[channel] = null;
       }
     }
 
@@ -304,10 +352,15 @@
       const span = Math.max(Math.abs(b.getNorth() - b.getSouth()), Math.abs(b.getEast() - b.getWest()));
       const radius = Math.min(Math.max(Math.round(span * 35), 25), 250);
       const url = `https://api.adsb.lol/v2/point/${c.lat.toFixed(4)}/${c.lng.toFixed(4)}/${radius}`;
-      const { data, latencyMs } = await fetchJsonLive(url);
-      const list = Array.isArray(data?.ac) ? data.ac : [];
-      lastRawDebug.adsb = { url, latencyMs, count: list.length, sample: list.slice(0, 2) };
-      return { items: list.map(normalizeLiveAircraft).filter(Boolean), latencyMs };
+      try {
+        const { data, latencyMs } = await fetchJsonSource("adsb", url);
+        const list = Array.isArray(data?.ac) ? data.ac : [];
+        lastRawDebug.adsb = { ok: true, url, latencyMs, count: list.length, sample: list.slice(0, 2) };
+        return { items: list.map(normalizeLiveAircraft).filter(Boolean), latencyMs };
+      } catch (e) {
+        lastRawDebug.adsb = { ok: false, url, error: e.message };
+        throw e;
+      }
     }
 
     async function fetchVessels() {
@@ -315,13 +368,23 @@
       const b = map.getBounds();
 
       if (customUrl) {
-        const { data, latencyMs } = await fetchJsonLive(customUrl);
-        const arr = Array.isArray(data) ? data : (Array.isArray(data?.vessels) ? data.vessels : []);
-        lastRawDebug.ais = { source: "custom", url: customUrl, latencyMs, count: arr.length, sample: arr.slice(0, 2) };
-        const items = arr
-          .map((v) => normalizeLiveVessel(v?.mmsi ?? v?.MMSI, v?.name, v?.lat ?? v?.latitude, v?.lon ?? v?.longitude, v?.sog, v?.cog, v?.heading))
-          .filter(Boolean);
-        return { items, latencyMs };
+        if (!isAllowedLiveUrl(customUrl)) {
+          const err = new Error("AIS URL tidak valid atau melanggar HTTPS mixed-content");
+          lastRawDebug.ais = { ok: false, source: "custom", url: customUrl, error: err.message };
+          throw err;
+        }
+        try {
+          const { data, latencyMs } = await fetchJsonSource("ais", customUrl);
+          const arr = Array.isArray(data) ? data : (Array.isArray(data?.vessels) ? data.vessels : []);
+          lastRawDebug.ais = { ok: true, source: "custom", url: customUrl, latencyMs, count: arr.length, sample: arr.slice(0, 2) };
+          const items = arr
+            .map((v) => normalizeLiveVessel(v?.mmsi ?? v?.MMSI, v?.name, v?.lat ?? v?.latitude, v?.lon ?? v?.longitude, v?.sog, v?.cog, v?.heading))
+            .filter(Boolean);
+          return { items, latencyMs };
+        } catch (e) {
+          lastRawDebug.ais = { ok: false, source: "custom", url: customUrl, error: e.message };
+          throw e;
+        }
       }
 
       if (!el.chkDigi.checked) {
@@ -330,21 +393,26 @@
       }
 
       const url = "https://meri.digitraffic.fi/api/ais/v1/locations";
-      const { data, latencyMs } = await fetchJsonLive(url);
-      const feats = Array.isArray(data?.features) ? data.features : [];
-      lastRawDebug.ais = { source: "digitraffic", url, latencyMs, count: feats.length, sample: feats.slice(0, 2) };
-      const items = feats
-        .map((f) => {
-          const coords = f?.geometry?.coordinates;
-          const p = f?.properties || {};
-          if (!Array.isArray(coords) || coords.length < 2) return null;
-          const lat = Number(coords[1]);
-          const lon = Number(coords[0]);
-          if (lat < b.getSouth() || lat > b.getNorth() || lon < b.getWest() || lon > b.getEast()) return null;
-          return normalizeLiveVessel(f?.mmsi ?? p?.mmsi, p?.name, lat, lon, p?.sog, p?.cog, p?.heading);
-        })
-        .filter(Boolean);
-      return { items, latencyMs };
+      try {
+        const { data, latencyMs } = await fetchJsonSource("ais", url);
+        const feats = Array.isArray(data?.features) ? data.features : [];
+        lastRawDebug.ais = { ok: true, source: "digitraffic", url, latencyMs, count: feats.length, sample: feats.slice(0, 2) };
+        const items = feats
+          .map((f) => {
+            const coords = f?.geometry?.coordinates;
+            const p = f?.properties || {};
+            if (!Array.isArray(coords) || coords.length < 2) return null;
+            const lat = Number(coords[1]);
+            const lon = Number(coords[0]);
+            if (lat < b.getSouth() || lat > b.getNorth() || lon < b.getWest() || lon > b.getEast()) return null;
+            return normalizeLiveVessel(f?.mmsi ?? p?.mmsi, p?.name, lat, lon, p?.sog, p?.cog, p?.heading);
+          })
+          .filter(Boolean);
+        return { items, latencyMs };
+      } catch (e) {
+        lastRawDebug.ais = { ok: false, source: "digitraffic", url, error: e.message };
+        throw e;
+      }
     }
 
     async function pollLive() {
@@ -369,10 +437,11 @@
           air = r.items;
           maxLatency = Math.max(maxLatency, r.latencyMs);
         } catch (e) {
-          if (e.name !== "AbortError") errors.push(e.message);
+          errors.push(e.message);
         }
       } else {
         clearStore(airMap, airLayer);
+        lastRawDebug.adsb = null;
       }
 
       try {
@@ -380,7 +449,7 @@
         vessels = r.items;
         maxLatency = Math.max(maxLatency, r.latencyMs);
       } catch (e) {
-        if (e.name !== "AbortError") errors.push(e.message);
+        errors.push(e.message);
       }
 
       air.forEach((a) => upsertMarker(airMap, airLayer, a, "#38bdf8"));
@@ -393,7 +462,7 @@
       el.metrics.textContent = `AIR: ${airMap.size} • AIS: ${vesselMap.size} • RX: ${rxTotal} • ${maxLatency}ms`;
       renderInspector();
 
-      if (errors.length && batchCount === 0) {
+      if (errors.length && batchCount === 0 && airMap.size === 0 && vesselMap.size === 0) {
         backoffMs = backoffMs ? Math.min(backoffMs * 2, 60000) : 8000;
         setStatus("LIVE ERROR • EMPTY", "err");
         setError(errors.join(" | "));
@@ -406,7 +475,8 @@
 
     function scheduleNext() {
       clearTimeout(timer);
-      const base = document.hidden ? 25000 : 8000;
+      if (document.hidden || paused) return;
+      const base = 8000;
       timer = setTimeout(async () => {
         await pollLive();
         scheduleNext();
@@ -416,29 +486,50 @@
     el.sector.addEventListener("change", (e) => {
       const [lat, lon, z] = e.target.value.split(",").map(Number);
       map.setView([lat, lon], z);
+      savePrefs();
+    });
+    el.customUrl.addEventListener("change", () => {
+      savePrefs();
+      pollLive();
     });
     el.btnPause.addEventListener("click", () => {
       paused = !paused;
       el.btnPause.textContent = paused ? "Resume" : "Pause";
       el.btnPause.classList.toggle("active", paused);
-      pollLive();
+      if (!paused) {
+        pollLive();
+        scheduleNext();
+      } else {
+        clearTimeout(timer);
+        setStatus("LIVE ONLY • PAUSED");
+      }
     });
-    el.btnRefresh.addEventListener("click", () => pollLive());
+    el.btnRefresh.addEventListener("click", () => {
+      pollLive();
+      scheduleNext();
+    });
     el.btnClearTrails.addEventListener("click", () => {
       trailLayer.clearLayers();
       trailMap.clear();
     });
     el.chkTrails.addEventListener("change", () => {
+      savePrefs();
       if (!el.chkTrails.checked) {
         trailLayer.clearLayers();
         trailMap.clear();
       }
     });
+    el.chkGround.addEventListener("change", () => {
+      savePrefs();
+      pollLive();
+    });
     el.chkAdsb.addEventListener("change", () => {
+      savePrefs();
       if (!el.chkAdsb.checked) clearStore(airMap, airLayer);
       pollLive();
     });
     el.chkDigi.addEventListener("change", () => {
+      savePrefs();
       if (!el.chkDigi.checked && !el.customUrl.value.trim()) clearStore(vesselMap, vesselLayer);
       pollLive();
     });
@@ -450,9 +541,24 @@
 
     map.on("moveend", () => {
       clearTimeout(moveTimer);
-      moveTimer = setTimeout(() => pollLive(), 900);
+      moveTimer = setTimeout(() => {
+        pollLive();
+        scheduleNext();
+      }, 900);
     });
 
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        clearTimeout(timer);
+        controllers.adsb?.abort();
+        controllers.ais?.abort();
+      } else if (!paused) {
+        pollLive();
+        scheduleNext();
+      }
+    });
+
+    loadPrefs();
     pollLive();
     scheduleNext();
   </script>
