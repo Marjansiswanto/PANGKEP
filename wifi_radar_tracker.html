@@ -1,0 +1,616 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>FIDI-SCIE — WiFi Radar & Spatial Tracker</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg-dark: #07111a;
+      --panel-bg: rgba(9, 20, 30, 0.90);
+      --border: rgba(0, 229, 255, 0.28);
+      --cyan: #00e5ff;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg-dark);
+      color: var(--text);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    #map {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      background: #0a141d;
+    }
+    /* Radar sweep overlay di atas tengah peta */
+    .radar-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 300;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+    }
+    .radar-ring {
+      position: relative;
+      width: min(72vw, 340px);
+      height: min(72vw, 340px);
+      border-radius: 50%;
+      border: 1px solid rgba(0, 229, 255, 0.22);
+      box-shadow: 0 0 0 60px rgba(0, 229, 255, 0.02) inset;
+    }
+    .radar-ring::before {
+      content: "";
+      position: absolute;
+      inset: 22%;
+      border-radius: 50%;
+      border: 1px dashed rgba(0, 229, 255, 0.18);
+    }
+    .radar-sweep {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: conic-gradient(from 0deg, rgba(0, 229, 255, 0.22) 0deg, rgba(0, 229, 255, 0) 65deg, transparent 360deg);
+      animation: spin 4.2s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Top HUD */
+    .hud-top {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 500;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .hud-card {
+      pointer-events: auto;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(8px);
+      border-radius: 10px;
+      padding: 8px 12px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot-live {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 10px var(--green);
+    }
+    .dot-live.warn { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
+    .brand-title { font-size: 13px; font-weight: 700; letter-spacing: 0.4px; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+    button, select {
+      background: rgba(15, 32, 48, 0.95);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    button:hover, select:hover { border-color: var(--cyan); }
+    button.primary {
+      background: rgba(0, 229, 255, 0.16);
+      border-color: var(--cyan);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* Kompas */
+    .compass-wrap {
+      position: absolute;
+      left: 12px;
+      bottom: 20px;
+      z-index: 500;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .compass {
+      width: 74px;
+      height: 74px;
+      border-radius: 50%;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      position: relative;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.45);
+    }
+    .compass-needle {
+      width: 4px;
+      height: 46px;
+      position: relative;
+      transform: rotate(0deg);
+      transition: transform 0.2s ease-out;
+    }
+    .compass-needle::before {
+      content: "";
+      position: absolute;
+      top: 0; left: -3px;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-bottom: 23px solid var(--red);
+    }
+    .compass-needle::after {
+      content: "";
+      position: absolute;
+      bottom: 0; left: -3px;
+      border-left: 5px solid transparent;
+      border-right: 5px solid transparent;
+      border-top: 23px solid #cbd5e1;
+    }
+    .compass-n {
+      position: absolute;
+      top: 4px;
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--cyan);
+    }
+    .compass-deg {
+      font-size: 11px;
+      font-family: ui-monospace, Menlo, monospace;
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px 7px;
+    }
+
+    /* Status bar bawah tengah */
+    .status-pill {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 480;
+      font-size: 11px;
+      color: var(--muted);
+      background: var(--panel-bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 5px 12px;
+      white-space: nowrap;
+      max-width: 65vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Detail Drawer saat marker diklik */
+    .detail-panel {
+      position: absolute;
+      right: 12px;
+      bottom: 12px;
+      width: min(340px, calc(100vw - 24px));
+      z-index: 600;
+      background: var(--panel-bg);
+      border: 1px solid var(--cyan);
+      backdrop-filter: blur(10px);
+      border-radius: 12px;
+      padding: 14px;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+      transform: translateY(120%);
+      opacity: 0;
+      transition: transform 0.22s ease, opacity 0.22s ease;
+    }
+    .detail-panel.open {
+      transform: translateY(0);
+      opacity: 1;
+    }
+    .detail-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    .detail-title { font-size: 15px; font-weight: 700; color: #fff; }
+    .detail-sub { font-size: 11px; font-family: ui-monospace, Menlo, monospace; color: var(--cyan); }
+    .btn-close {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 6px;
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      line-height: 1;
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .badge {
+      font-size: 10px;
+      padding: 3px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.85);
+      font-family: ui-monospace, Menlo, monospace;
+    }
+    .badge.good { border-color: var(--green); color: #6ee7b7; }
+    .badge.mid { border-color: var(--amber); color: #fcd34d; }
+    .badge.weak { border-color: var(--red); color: #fca5a5; }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 12px;
+      font-size: 12px;
+    }
+    .kv {
+      background: rgba(5, 12, 20, 0.65);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 8px;
+      padding: 7px 9px;
+    }
+    .kv-label { font-size: 10px; color: var(--muted); }
+    .kv-val { font-weight: 600; font-family: ui-monospace, Menlo, monospace; margin-top: 2px; }
+    .action-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .action-row a {
+      text-align: center;
+      text-decoration: none;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      color: var(--text);
+      background: rgba(15, 32, 48, 0.95);
+    }
+    .action-row a.primary {
+      background: rgba(0, 229, 255, 0.18);
+      border-color: var(--cyan);
+      color: #fff;
+    }
+
+    /* Custom WiFi Marker */
+    .wifi-marker {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: #041019;
+      font-size: 11px;
+      font-weight: 800;
+      border: 2px solid #fff;
+      box-shadow: 0 0 14px rgba(0, 229, 255, 0.55);
+      cursor: pointer;
+    }
+    .wifi-marker.strong { background: #10b981; box-shadow: 0 0 16px rgba(16, 185, 129, 0.85); }
+    .wifi-marker.medium { background: #f59e0b; box-shadow: 0 0 16px rgba(245, 158, 11, 0.8); }
+    .wifi-marker.weak   { background: #ef4444; box-shadow: 0 0 16px rgba(239, 68, 68, 0.75); }
+    .observer-dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--cyan);
+      border: 3px solid #fff;
+      box-shadow: 0 0 0 8px rgba(0, 229, 255, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="radar-overlay" id="radarOverlay">
+    <div class="radar-ring">
+      <div class="radar-sweep"></div>
+    </div>
+  </div>
+
+  <div class="hud-top">
+    <div class="hud-card brand">
+      <span class="dot-live" id="modeDot"></span>
+      <div>
+        <div class="brand-title">FIDI-SCIE WiFi Radar</div>
+        <div class="brand-sub" id="subtitle">Makassar • Klik objek di peta untuk detail</div>
+      </div>
+    </div>
+    <div class="hud-card toolbar">
+      <select id="basemapSelect" title="Pilih layer peta">
+        <option value="osm">OpenStreetMap</option>
+        <option value="sat">Esri Satellite</option>
+        <option value="topo">OpenTopoMap</option>
+      </select>
+      <button id="btnLocate">GPS Saya</button>
+      <button id="btnRadar" class="primary">Radar: ON</button>
+      <button id="btnScan">Scan API Lokal</button>
+    </div>
+  </div>
+
+  <div class="compass-wrap">
+    <div class="compass" title="Kompas Magnetometer">
+      <span class="compass-n">N</span>
+      <div class="compass-needle" id="needle"></div>
+    </div>
+    <div class="compass-deg" id="headingTxt">000°</div>
+  </div>
+
+  <div class="status-pill" id="statusPill">Mode: Simulasi awal (7 AP terdeteksi) • Endpoint opsional: http://127.0.0.1:8080/api/wifi</div>
+
+  <aside class="detail-panel" id="detailPanel" aria-live="polite">
+    <div class="detail-header">
+      <div>
+        <div class="detail-title" id="dSsid">-</div>
+        <div class="detail-sub" id="dBssid">-</div>
+      </div>
+      <button class="btn-close" id="btnCloseDetail" title="Tutup">×</button>
+    </div>
+    <div class="badge-row">
+      <span class="badge" id="dQuality">-</span>
+      <span class="badge" id="dSecurity">-</span>
+      <span class="badge" id="dBand">-</span>
+    </div>
+    <div class="kv-grid">
+      <div class="kv">
+        <div class="kv-label">RSSI / Kekuatan</div>
+        <div class="kv-val" id="dRssi">-</div>
+      </div>
+      <div class="kv">
+        <div class="kv-label">Est. Jarak</div>
+        <div class="kv-val" id="dDist">-</div>
+      </div>
+      <div class="kv">
+        <div class="kv-label">Channel / Freq</div>
+        <div class="kv-val" id="dChan">-</div>
+      </div>
+      <div class="kv">
+        <div class="kv-label">Bearing dari Anda</div>
+        <div class="kv-val" id="dBearing">-</div>
+      </div>
+      <div class="kv" style="grid-column: span 2;">
+        <div class="kv-label">Koordinat (Lat, Lng) & Sumber</div>
+        <div class="kv-val" id="dCoords">-</div>
+      </div>
+    </div>
+    <div class="action-row">
+      <a id="btnStreetView" href="#" target="_blank" rel="noopener">Street View</a>
+      <a id="btnRoute" class="primary" href="#" target="_blank" rel="noopener">Rute ke Lokasi</a>
+    </div>
+  </aside>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // Koordinat default: Rappocini, Makassar, Sulawesi Selatan
+    let observer = { lat: -5.1618, lng: 119.4426 };
+    const LOCAL_API_URL = "http://127.0.0.1:8080/api/wifi"; // Opsional untuk FIDI Edge Node / Termux
+
+    const basemaps = {
+      osm: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxZoom: 19, attribution: "&copy; OpenStreetMap"
+      }),
+      sat: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        maxZoom: 19, attribution: "&copy; Esri"
+      }),
+      topo: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+        maxZoom: 17, attribution: "&copy; OpenTopoMap"
+      })
+    };
+
+    const map = L.map("map", { zoomControl: false, layers: [basemaps.osm] }).setView([observer.lat, observer.lng], 17);
+    L.control.zoom({ position: "topright" }).addTo(map);
+
+    const observerIcon = L.divIcon({ className: "observer-dot", iconSize: [16, 16], iconAnchor: [8, 8] });
+    const observerMarker = L.marker([observer.lat, observer.lng], { icon: observerIcon }).addTo(map);
+    const apLayer = L.layerGroup().addTo(map);
+    let selectedCircle = null;
+
+    // Data awal (contoh realistis untuk pratinjau langsung di browser)
+    let wifiNodes = [
+      { ssid: "FIDI-BASE-5G", bssid: "A4:2B:8C:10:44:01", rssi: -48, freq: 5180, channel: 36, security: "WPA3", lat: -5.1614, lng: 119.4429, source: "Demo" },
+      { ssid: "Warkop_Rappocini_AP", bssid: "C8:3A:35:8F:21:12", rssi: -59, freq: 2437, channel: 6, security: "WPA2", lat: -5.1622, lng: 119.4432, source: "Demo" },
+      { ssid: "IndiHome-B54E", bssid: "E4:6F:13:9B:77:0A", rssi: -68, freq: 2412, channel: 1, security: "WPA2", lat: -5.1612, lng: 119.4419, source: "Demo" },
+      { ssid: "Biznet_Home_5GHz", bssid: "D4:6E:0E:55:19:C8", rssi: -72, freq: 5745, channel: 149, security: "WPA2/WPA3", lat: -5.1625, lng: 119.4420, source: "Demo" },
+      { ssid: "CCTV-V380-CAM02", bssid: "28:6C:07:32:90:AA", rssi: -77, freq: 2462, channel: 11, security: "WPA2", lat: -5.1609, lng: 119.4435, source: "Demo" },
+      { ssid: "Public-Hotspot-MKS", bssid: "00:1A:2B:3C:4D:5E", rssi: -83, freq: 2437, channel: 6, security: "OPEN", lat: -5.1628, lng: 119.4436, source: "Demo" },
+      { ssid: "AP-Warehouse-West", bssid: "70:4F:57:11:8E:3F", rssi: -88, freq: 2417, channel: 2, security: "WPA2", lat: -5.1619, lng: 119.4411, source: "Demo" }
+    ];
+
+    function signalClass(rssi) {
+      if (rssi >= -60) return { cls: "strong", badge: "good", label: "KUAT" };
+      if (rssi >= -76) return { cls: "medium", badge: "mid", label: "SEDANG" };
+      return { cls: "weak", badge: "weak", label: "LEMAH" };
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = d => d * Math.PI / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function bearingDeg(lat1, lon1, lat2, lon2) {
+      const toRad = d => d * Math.PI / 180;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+    }
+
+    function estDistanceFromRssi(rssi, freqMhz) {
+      // Model log-distance sederhana (indikatif)
+      const n = freqMhz >= 5000 ? 2.8 : 2.4;
+      const txPower = -40;
+      return Math.pow(10, (txPower - rssi) / (10 * n));
+    }
+
+    function openDetail(ap) {
+      const sig = signalClass(ap.rssi);
+      const distMap = haversineMeters(observer.lat, observer.lng, ap.lat, ap.lng);
+      const distRssi = estDistanceFromRssi(ap.rssi, ap.freq || 2412);
+      const brg = bearingDeg(observer.lat, observer.lng, ap.lat, ap.lng);
+      const band = (ap.freq >= 5000) ? "5 GHz" : "2.4 GHz";
+
+      document.getElementById("dSsid").textContent = ap.ssid || "(Hidden SSID)";
+      document.getElementById("dBssid").textContent = ap.bssid;
+      const qEl = document.getElementById("dQuality");
+      qEl.textContent = sig.label;
+      qEl.className = `badge ${sig.badge}`;
+      document.getElementById("dSecurity").textContent = ap.security || "UNKNOWN";
+      document.getElementById("dBand").textContent = band;
+      document.getElementById("dRssi").textContent = `${ap.rssi} dBm`;
+      document.getElementById("dDist").textContent = `${distMap.toFixed(0)} m (RSSI ~${distRssi.toFixed(0)} m)`;
+      document.getElementById("dChan").textContent = `CH ${ap.channel || "-"} (${ap.freq || "-"} MHz)`;
+      document.getElementById("dBearing").textContent = `${brg.toFixed(0)}°`;
+      document.getElementById("dCoords").textContent = `${ap.lat.toFixed(5)}, ${ap.lng.toFixed(5)} • ${ap.source || "Local"}`;
+
+      document.getElementById("btnStreetView").href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ap.lat},${ap.lng}`;
+      document.getElementById("btnRoute").href = `https://www.google.com/maps/dir/?api=1&origin=${observer.lat},${observer.lng}&destination=${ap.lat},${ap.lng}&travelmode=walking`;
+
+      if (selectedCircle) map.removeLayer(selectedCircle);
+      selectedCircle = L.circle([ap.lat, ap.lng], {
+        radius: Math.max(12, Math.min(80, distRssi)),
+        color: "#00e5ff",
+        weight: 1.5,
+        fillColor: "#00e5ff",
+        fillOpacity: 0.14
+      }).addTo(map);
+
+      document.getElementById("detailPanel").classList.add("open");
+    }
+
+    function renderAPs() {
+      apLayer.clearLayers();
+      wifiNodes.forEach(ap => {
+        const sig = signalClass(ap.rssi);
+        const icon = L.divIcon({
+          className: `wifi-marker ${sig.cls}`,
+          html: "W",
+          iconSize: [28, 28],
+          iconAnchor: [14, 14]
+        });
+        const m = L.marker([ap.lat, ap.lng], { icon }).addTo(apLayer);
+        m.bindTooltip(`${ap.ssid} (${ap.rssi} dBm)`, { direction: "top", offset: [0, -14] });
+        m.on("click", () => {
+          map.panTo([ap.lat, ap.lng], { animate: true });
+          openDetail(ap);
+        });
+      });
+    }
+
+    // Ganti basemap
+    let currentLayer = basemaps.osm;
+    document.getElementById("basemapSelect").addEventListener("change", (e) => {
+      map.removeLayer(currentLayer);
+      currentLayer = basemaps[e.target.value];
+      currentLayer.addTo(map);
+    });
+
+    // Toggle radar sweep
+    let radarOn = true;
+    document.getElementById("btnRadar").addEventListener("click", (e) => {
+      radarOn = !radarOn;
+      document.getElementById("radarOverlay").style.display = radarOn ? "grid" : "none";
+      e.target.textContent = `Radar: ${radarOn ? "ON" : "OFF"}`;
+      e.target.classList.toggle("primary", radarOn);
+    });
+
+    // Tutup panel detail
+    document.getElementById("btnCloseDetail").addEventListener("click", () => {
+      document.getElementById("detailPanel").classList.remove("open");
+      if (selectedCircle) { map.removeLayer(selectedCircle); selectedCircle = null; }
+    });
+
+    // GPS Lokasi Saya
+    document.getElementById("btnLocate").addEventListener("click", () => {
+      if (!navigator.geolocation) {
+        document.getElementById("statusPill").textContent = "Geolocation tidak didukung browser ini.";
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(pos => {
+        observer = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        observerMarker.setLatLng([observer.lat, observer.lng]);
+        map.setView([observer.lat, observer.lng], 17);
+        document.getElementById("statusPill").textContent = `GPS aktif: ${observer.lat.toFixed(5)}, ${observer.lng.toFixed(5)}`;
+      }, err => {
+        document.getElementById("statusPill").textContent = `GPS gagal: ${err.message}`;
+      }, { enableHighAccuracy: true, timeout: 8000 });
+    });
+
+    // Tarik data aktual dari server lokal (mis. Termux / FIDI Edge Node) jika aktif
+    document.getElementById("btnScan").addEventListener("click", async () => {
+      const pill = document.getElementById("statusPill");
+      const dot = document.getElementById("modeDot");
+      pill.textContent = `Menghubungi ${LOCAL_API_URL} ...`;
+      try {
+        const res = await fetch(LOCAL_API_URL, { cache: "no-store" });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const list = Array.isArray(data) ? data : (data.networks || data.aps || []);
+        if (!list.length) throw new Error("Data kosong");
+        wifiNodes = list.map((item, idx) => ({
+          ssid: item.ssid || item.essid || `AP-${idx + 1}`,
+          bssid: item.bssid || item.mac || "00:00:00:00:00:00",
+          rssi: Number(item.rssi ?? item.level ?? -75),
+          freq: Number(item.frequency ?? item.freq ?? 2412),
+          channel: Number(item.channel ?? 0) || "-",
+          security: item.security || item.capabilities || "UNKNOWN",
+          lat: Number(item.lat ?? (observer.lat + (Math.random() - 0.5) * 0.0012)),
+          lng: Number(item.lng ?? (observer.lng + (Math.random() - 0.5) * 0.0012)),
+          source: "API Lokal"
+        }));
+        renderAPs();
+        dot.classList.remove("warn");
+        pill.textContent = `LIVE API Lokal: ${wifiNodes.length} AP dimuat.`;
+      } catch (err) {
+        dot.classList.add("warn");
+        pill.textContent = `API lokal offline (${err.message}) • Menampilkan data demo.`;
+      }
+    });
+
+    // Kompas DeviceOrientation (Android/mobile)
+    window.addEventListener("deviceorientation", (e) => {
+      let heading = null;
+      if (typeof e.webkitCompassHeading === "number") heading = e.webkitCompassHeading;
+      else if (typeof e.alpha === "number") heading = (360 - e.alpha) % 360;
+      if (heading !== null) {
+        document.getElementById("needle").style.transform = `rotate(${-heading}deg)`;
+        document.getElementById("headingTxt").textContent = `${String(Math.round(heading)).padStart(3, "0")}°`;
+      }
+    }, true);
+
+    renderAPs();
+  </script>
+</body>
+</html>
