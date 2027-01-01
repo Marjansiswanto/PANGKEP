@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoBearing Target Calculator</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 12px;
+      line-height: 1.4;
+    }
+    .container { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    h1 { font-size: 1.2rem; margin: 0; color: var(--accent); letter-spacing: 0.4px; }
+    .subtitle { font-size: 0.8rem; color: var(--muted); margin-top: 2px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .card-title { font-size: 0.9rem; font-weight: 700; margin: 0 0 8px 0; color: #f3f4f6; display: flex; justify-content: space-between; align-items: center; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+    label { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 3px; }
+    input[type="number"], input[type="text"], input[type="file"] {
+      width: 100%;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #374151;
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    button {
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: none;
+      font-weight: 600;
+      font-size: 0.82rem;
+      cursor: pointer;
+      background: var(--accent);
+      color: #0b1120;
+      transition: opacity 0.15s;
+    }
+    button:active { opacity: 0.8; }
+    button.secondary { background: #374151; color: var(--text); }
+    button.success { background: var(--success); color: #052e16; }
+    button.warn { background: var(--warn); color: #451a03; }
+    button.mode-btn.active { background: var(--accent); color: #0b1120; outline: 2px solid #7dd3fc; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .map-modes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+    #map { height: 340px; width: 100%; border-radius: 8px; border: 1px solid var(--border); z-index: 1; }
+    .compass-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .compass-info { flex: 1; min-width: 180px; }
+    .heading-val { font-size: 1.5rem; font-weight: 700; color: var(--warn); }
+    .toggle-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.8rem; color: var(--text); }
+    .result-box {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+      margin-top: 8px;
+    }
+    .coord-out { font-size: 1.05rem; font-weight: 700; color: var(--success); word-break: break-all; }
+    .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .links a {
+      display: inline-block;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: #1e293b;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 0.8rem;
+      border: 1px solid #334155;
+    }
+    .status { font-size: 0.76rem; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>GeoBearing Target Calculator</h1>
+    <div class="subtitle">GPS Aktual • Tap Pin Peta • Kompas Digital • OCR Screenshot • Google Maps</div>
+  </header>
+
+  <!-- 1. Peta Interaktif -->
+  <div class="card">
+    <div class="card-title">
+      <span>Peta Interaktif & Mode Pasang Pin</span>
+      <span id="mapModeLabel" style="font-size:0.75rem;color:var(--accent);">Mode: Geser Peta</span>
+    </div>
+    <div class="map-modes">
+      <button type="button" class="secondary mode-btn active" data-mode="pan">Geser Peta</button>
+      <button type="button" class="secondary mode-btn" data-mode="observer">Pasang Pin Observer</button>
+      <button type="button" class="secondary mode-btn" data-mode="target">Pasang Pin Target</button>
+    </div>
+    <div id="map"></div>
+    <div class="status" id="mapStatus">Pilih "Pasang Pin Observer" atau "Pasang Pin Target", lalu ketuk titik di peta untuk mengisi koordinat otomatis.</div>
+  </div>
+
+  <!-- 2. Posisi Observer -->
+  <div class="card">
+    <div class="card-title">1. Posisi Observer (GPS Aktual)</div>
+    <div class="grid">
+      <div>
+        <label>Observer Latitude</label>
+        <input type="number" step="any" id="obsLat" value="-4.786380" />
+      </div>
+      <div>
+        <label>Observer Longitude</label>
+        <input type="number" step="any" id="obsLon" value="119.614920" />
+      </div>
+      <div>
+        <label>Akurasi GPS (meter)</label>
+        <input type="number" step="any" id="obsAcc" value="12" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button type="button" id="btnGetGPS">Ambil GPS Aktual</button>
+      <button type="button" class="secondary" id="btnCenterObs">Fokus Peta ke Observer</button>
+    </div>
+    <div class="status" id="gpsStatus">Siap mengambil posisi GPS perangkat (gunakan HTTPS atau localhost).</div>
+  </div>
+
+  <!-- 3. Kompas Digital -->
+  <div class="card">
+    <div class="card-title">2. Kompas Digital & Auto-Detect Bearing HP</div>
+    <div class="compass-wrap">
+      <svg id="compassSvg" viewBox="0 0 120 120" width="110" height="110">
+        <circle cx="60" cy="60" r="54" fill="#0f172a" stroke="#334155" stroke-width="3" />
+        <text x="60" y="18" text-anchor="middle" fill="#ef4444" font-size="12" font-weight="bold">U</text>
+        <text x="60" y="110" text-anchor="middle" fill="#9ca3af" font-size="10">S</text>
+        <text x="106" y="64" text-anchor="middle" fill="#9ca3af" font-size="10">T</text>
+        <text x="14" y="64" text-anchor="middle" fill="#9ca3af" font-size="10">B</text>
+        <g id="compassNeedle" transform="rotate(0 60 60)">
+          <polygon points="60,24 54,60 66,60" fill="#ef4444" />
+          <polygon points="60,96 54,60 66,60" fill="#e5e7eb" />
+        </g>
+        <circle cx="60" cy="60" r="4" fill="#f59e0b" />
+      </svg>
+      <div class="compass-info">
+        <div class="heading-val" id="headingReadout">--°</div>
+        <div class="btn-row">
+          <button type="button" class="warn" id="btnStartCompass">Aktifkan Kompas</button>
+          <button type="button" class="secondary" id="btnLockBearing">Kunci Bearing</button>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="chkAutoSync" />
+          Auto-Sync ke input Bearing secara real-time
+        </label>
+        <div class="status" id="compassStatus">Sensor kompas belum aktif.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. OCR Screenshot -->
+  <div class="card">
+    <div class="card-title">3. Input dari Screenshot (OCR Lokal)</div>
+    <input type="file" id="ocrFile" accept="image/*" />
+    <div class="btn-row">
+      <button type="button" class="secondary" id="btnRunOCR">Baca Teks Screenshot</button>
+    </div>
+    <div class="status" id="ocrStatus">Pilih gambar screenshot yang berisi teks angka koordinat, bearing, atau jarak.</div>
+  </div>
+
+  <!-- 5. Perhitungan Target -->
+  <div class="card">
+    <div class="card-title">4. Hitung Koordinat Target (Spherical Forward)</div>
+    <div class="grid">
+      <div>
+        <label>Bearing / Azimut (0°–360°)</label>
+        <input type="number" step="any" id="bearingInput" value="164.1" />
+      </div>
+      <div>
+        <label>Jarak ke Objek (meter)</label>
+        <input type="number" step="any" id="distanceInput" value="15.8" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="success" id="btnCalcTarget">Hitung Lat & Lon Target</button>
+      <button type="button" class="secondary" id="btnCopyTarget">Salin Koordinat Target</button>
+    </div>
+    <div class="result-box">
+      <div style="font-size:0.75rem;color:var(--muted);">Hasil Koordinat Target:</div>
+      <div class="coord-out" id="targetResult">- , -</div>
+      <div class="links" id="gmapsLinks" style="display:none;">
+        <a id="linkPin" target="_blank" rel="noopener">Pin Lokasi Google Maps</a>
+        <a id="linkStreetView" target="_blank" rel="noopener">Street View Google Maps</a>
+        <a id="linkRoute" target="_blank" rel="noopener">Rute Navigasi</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const R_EARTH = 6371000;
+  let mapMode = 'pan';
+  let currentHeading = null;
+  let lastTarget = null;
+
+  const toRad = d => (d * Math.PI) / 180;
+  const toDeg = r => (r * 180) / Math.PI;
+
+  // Inisialisasi Peta Leaflet
+  const obsLatEl = document.getElementById('obsLat');
+  const obsLonEl = document.getElementById('obsLon');
+  const obsAccEl = document.getElementById('obsAcc');
+  const bearingEl = document.getElementById('bearingInput');
+  const distEl = document.getElementById('distanceInput');
+
+  const initLat = parseFloat(obsLatEl.value) || -4.78638;
+  const initLon = parseFloat(obsLonEl.value) || 119.61492;
+
+  const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 20, attribution: '© OpenStreetMap'
+  });
+  const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 20, attribution: '© Esri'
+  });
+
+  const map = L.map('map', { center: [initLat, initLon], zoom: 18, layers: [osmLayer] });
+  L.control.layers({ 'OpenStreetMap': osmLayer, 'Satelit Esri': satLayer }).addTo(map);
+
+  let obsMarker = L.circleMarker([initLat, initLon], {
+    radius: 8, color: '#38bdf8', fillColor: '#0ea5e9', fillOpacity: 0.9, weight: 2
+  }).addTo(map).bindPopup('Observer');
+
+  let accCircle = L.circle([initLat, initLon], {
+    radius: parseFloat(obsAccEl.value) || 10, color: '#38bdf8', fillColor: '#38bdf8', fillOpacity: 0.12, weight: 1
+  }).addTo(map);
+
+  let targetMarker = null;
+  let azimuthLine = null;
+
+  function updateObserverVisual(pan = false) {
+    const lat = parseFloat(obsLatEl.value);
+    const lon = parseFloat(obsLonEl.value);
+    const acc = Math.max(0, parseFloat(obsAccEl.value) || 0);
+    if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+    obsMarker.setLatLng([lat, lon]).setPopupContent(`Observer<br>${lat.toFixed(6)}, ${lon.toFixed(6)}<br>±${acc.toFixed(1)} m`);
+    accCircle.setLatLng([lat, lon]).setRadius(acc);
+    if (pan) map.setView([lat, lon], Math.max(map.getZoom(), 18));
+    updateLine();
+  }
+
+  function updateTargetVisual(lat, lon) {
+    if (!targetMarker) {
+      targetMarker = L.circleMarker([lat, lon], {
+        radius: 8, color: '#ef4444', fillColor: '#f59e0b', fillOpacity: 0.9, weight: 2
+      }).addTo(map);
+    }
+    targetMarker.setLatLng([lat, lon]).setPopupContent(`Target<br>${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+    updateLine();
+  }
+
+  function updateLine() {
+    if (!targetMarker) return;
+    const o = obsMarker.getLatLng();
+    const t = targetMarker.getLatLng();
+    if (!azimuthLine) {
+      azimuthLine = L.polyline([o, t], { color: '#f59e0b', weight: 2, dashArray: '6, 6' }).addTo(map);
+    } else {
+      azimuthLine.setLatLngs([o, t]);
+    }
+  }
+
+  function renderResultLinks(obsLat, obsLon, tgtLat, tgtLon) {
+    lastTarget = { lat: tgtLat, lon: tgtLon };
+    document.getElementById('targetResult').textContent = `${tgtLat.toFixed(6)}, ${tgtLon.toFixed(6)}`;
+    document.getElementById('linkPin').href = `https://www.google.com/maps?q=${tgtLat.toFixed(6)},${tgtLon.toFixed(6)}`;
+    document.getElementById('linkStreetView').href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${tgtLat.toFixed(6)},${tgtLon.toFixed(6)}`;
+    document.getElementById('linkRoute').href = `https://www.google.com/maps/dir/?api=1&origin=${obsLat.toFixed(6)},${obsLon.toFixed(6)}&destination=${tgtLat.toFixed(6)},${tgtLon.toFixed(6)}&travelmode=driving`;
+    document.getElementById('gmapsLinks').style.display = 'flex';
+  }
+
+  // Inverse Calculation (Haversine + Forward Azimuth) saat Tap Pin Target
+  function calcInverse(lat1, lon1, lat2, lon2) {
+    const phi1 = toRad(lat1), phi2 = toRad(lat2);
+    const dPhi = toRad(lat2 - lat1), dLam = toRad(lon2 - lon1);
+    const a = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLam / 2) ** 2;
+    const distance = 2 * R_EARTH * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const y = Math.sin(dLam) * Math.cos(phi2);
+    const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLam);
+    const bearing = (toDeg(Math.atan2(y, x)) + 360) % 360;
+    return { distance, bearing };
+  }
+
+  // Mode Tombol Peta
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mapMode = btn.dataset.mode;
+      const labels = {
+        pan: 'Mode: Geser Peta',
+        observer: 'Mode: Pasang Pin Observer',
+        target: 'Mode: Pasang Pin Target'
+      };
+      document.getElementById('mapModeLabel').textContent = labels[mapMode];
+    });
+  });
+
+  // Event Tap pada Peta
+  map.on('click', (e) => {
+    const lat = e.latlng.lat;
+    const lon = e.latlng.lng;
+    if (mapMode === 'observer') {
+      obsLatEl.value = lat.toFixed(6);
+      obsLonEl.value = lon.toFixed(6);
+      updateObserverVisual(false);
+      document.getElementById('mapStatus').textContent = `Pin Observer dipasang di ${lat.toFixed(6)}, ${lon.toFixed(6)}`;
+    } else if (mapMode === 'target') {
+      const oLat = parseFloat(obsLatEl.value);
+      const oLon = parseFloat(obsLonEl.value);
+      updateTargetVisual(lat, lon);
+      if (!Number.isNaN(oLat) && !Number.isNaN(oLon)) {
+        const inv = calcInverse(oLat, oLon, lat, lon);
+        bearingEl.value = inv.bearing.toFixed(1);
+        distEl.value = inv.distance.toFixed(2);
+        renderResultLinks(oLat, oLon, lat, lon);
+        document.getElementById('mapStatus').textContent =
+          `Pin Target dipasang: ${lat.toFixed(6)}, ${lon.toFixed(6)} | Jarak: ${inv.distance.toFixed(2)} m | Bearing: ${inv.bearing.toFixed(1)}°`;
+      }
+    }
+  });
+
+  // Forward Calculation
+  function calculateForward() {
+    const lat1 = parseFloat(obsLatEl.value);
+    const lon1 = parseFloat(obsLonEl.value);
+    const brng = parseFloat(bearingEl.value);
+    const dist = parseFloat(distEl.value);
+    if ([lat1, lon1, brng, dist].some(Number.isNaN)) {
+      alert('Pastikan koordinat Observer, Bearing, dan Jarak sudah terisi angka yang valid.');
+      return;
+    }
+    const delta = dist / R_EARTH;
+    const theta = toRad(brng);
+    const phi1 = toRad(lat1);
+    const lam1 = toRad(lon1);
+
+    const sinPhi2 = Math.sin(phi1) * Math.cos(delta) + Math.cos(phi1) * Math.sin(delta) * Math.cos(theta);
+    const phi2 = Math.asin(Math.max(-1, Math.min(1, sinPhi2)));
+    const y = Math.sin(theta) * Math.sin(delta) * Math.cos(phi1);
+    const x = Math.cos(delta) - Math.sin(phi1) * Math.sin(phi2);
+    const lam2 = lam1 + Math.atan2(y, x);
+
+    const tgtLat = toDeg(phi2);
+    const tgtLon = ((toDeg(lam2) + 540) % 360) - 180;
+
+    updateObserverVisual(false);
+    updateTargetVisual(tgtLat, tgtLon);
+    renderResultLinks(lat1, lon1, tgtLat, tgtLon);
+    map.fitBounds(L.latLngBounds([[lat1, lon1], [tgtLat, tgtLon]]).pad(0.35));
+  }
+
+  document.getElementById('btnCalcTarget').addEventListener('click', calculateForward);
+  document.getElementById('btnCopyTarget').addEventListener('click', () => {
+    if (!lastTarget) return;
+    navigator.clipboard?.writeText(`${lastTarget.lat.toFixed(6)}, ${lastTarget.lon.toFixed(6)}`);
+    alert('Koordinat target disalin.');
+  });
+  document.getElementById('btnCenterObs').addEventListener('click', () => updateObserverVisual(true));
+  obsLatEl.addEventListener('change', () => updateObserverVisual(false));
+  obsLonEl.addEventListener('change', () => updateObserverVisual(false));
+  obsAccEl.addEventListener('change', () => updateObserverVisual(false));
+
+  // GPS Aktual
+  document.getElementById('btnGetGPS').addEventListener('click', () => {
+    const st = document.getElementById('gpsStatus');
+    if (!navigator.geolocation) {
+      st.textContent = 'Browser tidak mendukung Geolokasi.';
+      return;
+    }
+    st.textContent = 'Mengambil lokasi GPS presisi tinggi...';
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        obsLatEl.value = pos.coords.latitude.toFixed(6);
+        obsLonEl.value = pos.coords.longitude.toFixed(6);
+        obsAccEl.value = pos.coords.accuracy.toFixed(1);
+        updateObserverVisual(true);
+        st.textContent = `GPS terkunci: akurasi ±${pos.coords.accuracy.toFixed(1)} meter.`;
+      },
+      (err) => {
+        st.textContent = `Gagal mengambil GPS: ${err.message}`;
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  });
+
+  // Kompas Digital
+  function handleOrientation(event) {
+    let heading = null;
+    if (typeof event.webkitCompassHeading === 'number') {
+      heading = event.webkitCompassHeading;
+    } else if (typeof event.alpha === 'number') {
+      heading = (360 - event.alpha) % 360;
+    }
+    if (heading !== null && !Number.isNaN(heading)) {
+      currentHeading = heading;
+      document.getElementById('compassNeedle').setAttribute('transform', `rotate(${-heading} 60 60)`);
+      document.getElementById('headingReadout').textContent = `${heading.toFixed(1)}°`;
+      if (document.getElementById('chkAutoSync').checked) {
+        bearingEl.value = heading.toFixed(1);
+      }
+    }
+  }
+
+  document.getElementById('btnStartCompass').addEventListener('click', async () => {
+    const st = document.getElementById('compassStatus');
+    if (typeof DeviceOrientationEvent === 'undefined') {
+      st.textContent = 'Sensor orientasi tidak didukung browser ini.';
+      return;
+    }
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') {
+          st.textContent = 'Izin kompas ditolak.';
+          return;
+        }
+      } catch (e) {
+        st.textContent = 'Gagal meminta izin kompas.';
+        return;
+      }
+    }
+    window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+    window.addEventListener('deviceorientation', handleOrientation, true);
+    st.textContent = 'Kompas aktif. Putar HP membentuk angka 8 bila arah melenceng.';
+  });
+
+  document.getElementById('btnLockBearing').addEventListener('click', () => {
+    if (currentHeading !== null) {
+      bearingEl.value = currentHeading.toFixed(1);
+      document.getElementById('chkAutoSync').checked = false;
+      document.getElementById('compassStatus').textContent = `Bearing dikunci di ${currentHeading.toFixed(1)}°.`;
+    }
+  });
+
+  // OCR Screenshot (Tesseract.js)
+  document.getElementById('btnRunOCR').addEventListener('click', async () => {
+    const file = document.getElementById('ocrFile').files[0];
+    const st = document.getElementById('ocrStatus');
+    if (!file) {
+      st.textContent = 'Pilih file screenshot terlebih dahulu.';
+      return;
+    }
+    st.textContent = 'Memproses OCR...';
+    try {
+      const { data: { text } } = await Tesseract.recognize(file, 'eng', {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            st.textContent = `Membaca teks: ${Math.round(m.progress * 100)}%`;
+          }
+        }
+      });
+      const nums = text.match(/-?\d+\.\d+/g) || [];
+      if (nums.length >= 2) {
+        obsLatEl.value = nums[0];
+        obsLonEl.value = nums[1];
+        updateObserverVisual(true);
+      }
+      st.textContent = `OCR selesai. Periksa kembali angka input. Teks terbaca: "${text.replace(/\s+/g, ' ').trim().slice(0, 120)}"`;
+    } catch (e) {
+      st.textContent = `Gagal OCR: ${e.message}`;
+    }
+  });
+</script>
+</body>
+</html>
