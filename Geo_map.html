@@ -1,0 +1,801 @@
+```html
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoBearing — Kalkulator Koordinat Objek</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- Tesseract.js (OCR di sisi klien) -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            hud: {
+              bg: '#060a0f',
+              panel: '#0d1520',
+              card: '#111c2d',
+              border: '#1e3a5f',
+              cyan: '#00f0ff',
+              emerald: '#10b981',
+              amber: '#f59e0b',
+              rose: '#f43f5e',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Styling kustom tema Dark HUD / SCADA */
+    body {
+      background-color: #060a0f;
+      color: #e2e8f0;
+      background-image:
+        linear-gradient(rgba(0, 240, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 240, 255, 0.03) 1px, transparent 1px);
+      background-size: 28px 28px;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .hud-panel {
+      background: linear-gradient(145deg, rgba(13, 21, 32, 0.96), rgba(9, 14, 22, 0.98));
+      border: 1px solid rgba(0, 240, 255, 0.2);
+      box-shadow: 0 0 20px rgba(0, 240, 255, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    }
+
+    .hud-input {
+      background-color: rgba(6, 10, 15, 0.85);
+      border: 1px solid #1e3a5f;
+      color: #f8fafc;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .hud-input:focus {
+      outline: none;
+      border-color: #00f0ff;
+      box-shadow: 0 0 0 2px rgba(0, 240, 255, 0.2);
+    }
+
+    .btn-cyan {
+      background: linear-gradient(135deg, #00c4d4, #0284c7);
+      color: #041019;
+      box-shadow: 0 4px 14px rgba(0, 240, 255, 0.25);
+    }
+    .btn-cyan:active { transform: scale(0.98); }
+
+    .btn-emerald {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #03150e;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25);
+    }
+    .btn-emerald:active { transform: scale(0.98); }
+
+    /* Custom Leaflet Dark Popup */
+    .leaflet-popup-content-wrapper {
+      background: #0d1520 !important;
+      color: #f1f5f9 !important;
+      border: 1px solid rgba(0, 240, 255, 0.45) !important;
+      border-radius: 10px !important;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7) !important;
+    }
+    .leaflet-popup-tip {
+      background: #0d1520 !important;
+      border: 1px solid rgba(0, 240, 255, 0.45) !important;
+    }
+    .leaflet-container {
+      background: #080d14;
+      font-family: 'Inter', sans-serif;
+    }
+
+    /* Pulse indicator */
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.85); }
+    }
+    .pulse-dot {
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased">
+
+  <!-- Header HUD -->
+  <header class="sticky top-0 z-40 backdrop-blur-md bg-[#060a0f]/90 border-b border-hud-border">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-hud-cyan/10 border border-hud-cyan/40 flex items-center justify-center shrink-0">
+          <!-- Icon Radar SVG -->
+          <svg class="w-5 h-5 text-hud-cyan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="9" />
+            <circle cx="12" cy="12" r="5" stroke-opacity="0.6" />
+            <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+            <line x1="12" y1="12" x2="18.36" y2="5.64" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold tracking-wide text-white flex items-center gap-2">
+            GEOBEARING
+            <span class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-hud-cyan/15 text-hud-cyan border border-hud-cyan/30">HUD v2.0</span>
+          </h1>
+          <p class="text-[11px] text-slate-400">Kalkulator Koordinat Objek · Spherical Forward Formula</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2 text-[11px] font-mono text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 rounded-full shrink-0">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 pulse-dot"></span>
+        <span id="statusBadge">READY</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Notifikasi Toast (pengganti alert) -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-[1000] hidden max-w-[92vw] sm:max-w-md px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium shadow-2xl backdrop-blur-md transition-all"></div>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4">
+
+    <!-- KOLOM KIRI: Kontrol, GPS, OCR & Input -->
+    <div class="lg:col-span-5 space-y-4">
+
+      <!-- Panel 1: Akuisisi Data (GPS & OCR) -->
+      <section class="hud-panel rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-mono uppercase tracking-wider text-hud-cyan font-semibold">
+            01 // Akuisisi Posisi &amp; OCR
+          </h2>
+          <span class="text-[10px] font-mono text-slate-400">AUTO-INPUT</span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <!-- Tombol Ambil GPS Perangkat -->
+          <button
+            id="btnGetGPS"
+            type="button"
+            class="btn-emerald w-full py-3 px-3 rounded-xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+              <circle cx="12" cy="12" r="8" stroke-opacity="0.7" />
+            </svg>
+            Ambil GPS Perangkat (Actual)
+          </button>
+
+          <!-- Tombol Upload Screenshot OCR -->
+          <label
+            for="ocrFileInput"
+            class="cursor-pointer w-full py-3 px-3 rounded-xl font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 transition active:scale-[0.98]"
+          >
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <rect x="3" y="3" width="18" height="18" rx="2" />
+              <circle cx="8.5" cy="8.5" r="1.5" />
+              <path d="M21 15l-5-5L5 21" />
+            </svg>
+            Scan Screenshot (OCR)
+          </label>
+          <input id="ocrFileInput" type="file" accept="image/*" class="hidden" />
+        </div>
+
+        <!-- Status & Progress OCR -->
+        <div id="ocrProgressWrap" class="hidden space-y-1.5 bg-[#060a0f] border border-hud-border rounded-xl p-3">
+          <div class="flex items-center justify-between text-[11px] font-mono">
+            <span id="ocrStatusText" class="text-amber-300">Memproses gambar...</span>
+            <span id="ocrPercent" class="text-hud-cyan">0%</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="ocrProgressBar" class="h-full bg-gradient-to-r from-amber-400 to-cyan-400 w-0 transition-all duration-150"></div>
+          </div>
+          <details id="ocrRawDetails" class="hidden pt-1">
+            <summary class="text-[11px] text-slate-400 cursor-pointer hover:text-slate-200">Lihat teks hasil OCR mentah</summary>
+            <pre id="ocrRawText" class="mt-2 p-2 rounded bg-black/60 text-[10px] font-mono text-slate-300 max-h-28 overflow-auto whitespace-pre-wrap"></pre>
+          </details>
+        </div>
+      </section>
+
+      <!-- Panel 2: Input Parameter Observer & Objek -->
+      <section class="hud-panel rounded-2xl p-4 space-y-3.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-mono uppercase tracking-wider text-hud-cyan font-semibold">
+            02 // Parameter Observer &amp; Target
+          </h2>
+          <button
+            id="btnResetDefault"
+            type="button"
+            class="text-[11px] font-mono text-slate-400 hover:text-hud-cyan underline"
+          >
+            Reset Studi Kasus
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="obsLat" class="block text-[11px] font-mono text-slate-300 mb-1">LATITUDE OBSERVER (°)</label>
+            <input id="obsLat" type="number" step="any" value="-4.78638" class="hud-input w-full rounded-xl px-3 py-2.5 text-sm font-mono" placeholder="-4.78638" />
+          </div>
+          <div>
+            <label for="obsLon" class="block text-[11px] font-mono text-slate-300 mb-1">LONGITUDE OBSERVER (°)</label>
+            <input id="obsLon" type="number" step="any" value="119.61492" class="hud-input w-full rounded-xl px-3 py-2.5 text-sm font-mono" placeholder="119.61492" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2.5">
+          <div>
+            <label for="obsAcc" class="block text-[10px] sm:text-[11px] font-mono text-slate-300 mb-1">AKURASI (m)</label>
+            <input id="obsAcc" type="number" step="any" min="0" value="12" class="hud-input w-full rounded-xl px-3 py-2.5 text-sm font-mono" placeholder="12" />
+          </div>
+          <div>
+            <label for="targetBearing" class="block text-[10px] sm:text-[11px] font-mono text-slate-300 mb-1">BEARING (°)</label>
+            <input id="targetBearing" type="number" step="any" min="0" max="360" value="164.1" class="hud-input w-full rounded-xl px-3 py-2.5 text-sm font-mono" placeholder="164.1" />
+          </div>
+          <div>
+            <label for="targetDist" class="block text-[10px] sm:text-[11px] font-mono text-slate-300 mb-1">JARAK (m)</label>
+            <input id="targetDist" type="number" step="any" min="0" value="15.8" class="hud-input w-full rounded-xl px-3 py-2.5 text-sm font-mono" placeholder="15.8" />
+          </div>
+        </div>
+
+        <!-- Tombol Hitung Utama -->
+        <button
+          id="btnCalculate"
+          type="button"
+          class="btn-cyan w-full py-3.5 px-4 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 transition"
+        >
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M5 12h14M12 5l7 7-7 7" />
+          </svg>
+          Hitung Lat &amp; Lon Objek
+        </button>
+      </section>
+
+      <!-- Panel 3: Hasil Perhitungan -->
+      <section class="hud-panel rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-mono uppercase tracking-wider text-emerald-400 font-semibold">
+            03 // Hasil Koordinat Objek
+          </h2>
+          <button
+            id="btnCopyCoord"
+            type="button"
+            class="text-[11px] font-mono px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 transition"
+          >
+            Salin
+          </button>
+        </div>
+
+        <!-- Kotak Koordinat Utama -->
+        <a
+          id="resultCardLink"
+          href="#"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="block rounded-xl p-3.5 bg-[#060a0f] border border-emerald-500/40 hover:border-hud-cyan transition group"
+          title="Klik untuk membuka posisi objek di Google Maps"
+        >
+          <div class="text-[10px] font-mono text-slate-400 mb-1 flex items-center justify-between">
+            <span>TARGET ACTUAL (<span id="resDistLabel">15.8</span> m @ <span id="resBearingLabel">164.1</span>°)</span>
+            <span class="text-hud-cyan group-hover:underline">Buka Maps ↗</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2 font-mono">
+            <div>
+              <div class="text-[10px] text-slate-400">LATITUDE</div>
+              <div id="resLat" class="text-base sm:text-lg font-bold text-emerald-400">--</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-400">LONGITUDE</div>
+              <div id="resLon" class="text-base sm:text-lg font-bold text-emerald-400">--</div>
+            </div>
+          </div>
+          <div class="mt-2.5 pt-2 border-t border-slate-800 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-slate-300">
+            <span>ΔLat: <strong id="resDeltaLat" class="text-hud-cyan">--</strong></span>
+            <span>ΔLon: <strong id="resDeltaLon" class="text-hud-cyan">--</strong></span>
+          </div>
+        </a>
+
+        <!-- Pembanding Jarak 1 Meter -->
+        <div class="rounded-xl p-3 bg-slate-900/60 border border-slate-700/70 flex items-center justify-between gap-2 text-xs font-mono">
+          <div>
+            <div class="text-[10px] text-slate-400">PEMBANDING JARAK 1.0 m</div>
+            <div id="resCompare1m" class="text-slate-200 font-medium mt-0.5">--</div>
+          </div>
+          <a
+            id="linkCompare1m"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="shrink-0 text-[11px] px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-hud-cyan border border-hud-border"
+          >
+            Maps 1m ↗
+          </a>
+        </div>
+
+        <!-- Tombol Aksi Google Maps (Posisi, Street View, Rute) -->
+        <div class="grid grid-cols-3 gap-2 pt-1">
+          <a
+            id="btnGoogleMaps"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="py-2.5 px-2 rounded-xl text-center text-[11px] sm:text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/40 transition"
+          >
+            Google Maps
+          </a>
+          <a
+            id="btnStreetView"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="py-2.5 px-2 rounded-xl text-center text-[11px] sm:text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 transition"
+          >
+            Street View
+          </a>
+          <a
+            id="btnDirections"
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="py-2.5 px-2 rounded-xl text-center text-[11px] sm:text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 transition"
+          >
+            Rute / Nav
+          </a>
+        </div>
+      </section>
+    </div>
+
+    <!-- KOLOM KANAN: Peta Online Interaktif (Leaflet.js) -->
+    <div class="lg:col-span-7 flex flex-col">
+      <section class="hud-panel rounded-2xl p-3 sm:p-4 flex-1 flex flex-col min-h-[420px] lg:min-h-[600px]">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 class="text-xs font-mono uppercase tracking-wider text-hud-cyan font-semibold">
+            04 // Peta Vektor Interaktif
+          </h2>
+          <div class="flex items-center gap-3 text-[11px] font-mono text-slate-300">
+            <span class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-hud-cyan inline-block"></span> Observer
+            </span>
+            <span class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block"></span> Objek
+            </span>
+          </div>
+        </div>
+
+        <div id="map" class="w-full flex-1 min-h-[360px] rounded-xl border border-hud-border overflow-hidden z-10"></div>
+
+        <p class="mt-2.5 text-[11px] text-slate-400">
+          Gunakan ikon layer di pojok kanan atas peta untuk beralih antara <strong>OpenStreetMap</strong>, <strong>Satelit (Esri World Imagery)</strong>, dan <strong>OpenTopoMap</strong>. Klik marker Objek untuk melihat detail &amp; link Google Maps.
+        </p>
+      </section>
+    </div>
+
+  </main>
+
+  <script>
+    // =========================================================
+    // 1. Konstanta & Inisialisasi Peta Leaflet.js
+    // =========================================================
+    const EARTH_RADIUS_M = 6371000;
+    const DEFAULT_DATA = {
+      lat: -4.78638,
+      lon: 119.61492,
+      acc: 12,
+      bearing: 164.1,
+      dist: 15.8
+    };
+
+    // Layer Peta Online
+    const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 20,
+      attribution: '&copy; OpenStreetMap contributors'
+    });
+
+    const esriSatLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      maxZoom: 20,
+      attribution: 'Tiles &copy; Esri'
+    });
+
+    const topoLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
+      maxZoom: 17,
+      attribution: '&copy; OpenTopoMap'
+    });
+
+    const map = L.map('map', {
+      center: [DEFAULT_DATA.lat, DEFAULT_DATA.lon],
+      zoom: 19,
+      layers: [osmLayer]
+    });
+
+    L.control.layers(
+      {
+        'OpenStreetMap': osmLayer,
+        'Satelit (Esri)': esriSatLayer,
+        'Topografi (OpenTopoMap)': topoLayer
+      },
+      null,
+      { position: 'topright' }
+    ).addTo(map);
+
+    // Marker & Overlay Grup
+    let observerMarker = null;
+    let accuracyCircle = null;
+    let targetMarker = null;
+    let bearingLine = null;
+
+    // =========================================================
+    // 2. Utilitas UI (Toast & Status Badge)
+    // =========================================================
+    let toastTimer = null;
+    function showToast(message, type = 'info') {
+      const toast = document.getElementById('toast');
+      const colors = {
+        info: 'bg-sky-950/95 border-sky-500/50 text-sky-200',
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        error: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+        warn: 'bg-amber-950/95 border-amber-500/50 text-amber-200'
+      };
+      toast.className = `fixed bottom-5 left-1/2 -translate-x-1/2 z-[1000] max-w-[92vw] sm:max-w-md px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-medium shadow-2xl backdrop-blur-md transition-all ${colors[type] || colors.info}`;
+      toast.textContent = message;
+      toast.classList.remove('hidden');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 3600);
+    }
+
+    function setStatus(text) {
+      document.getElementById('statusBadge').textContent = text;
+    }
+
+    // =========================================================
+    // 3. Perhitungan Spherical Forward Formula (Great-Circle)
+    // =========================================================
+    function toRadians(deg) {
+      return (deg * Math.PI) / 180;
+    }
+
+    function toDegrees(rad) {
+      return (rad * 180) / Math.PI;
+    }
+
+    function calculateDestination(lat1Deg, lon1Deg, distanceM, bearingDeg) {
+      const lat1 = toRadians(lat1Deg);
+      const lon1 = toRadians(lon1Deg);
+      const bearing = toRadians(bearingDeg);
+      const angularDist = distanceM / EARTH_RADIUS_M;
+
+      const sinLat1 = Math.sin(lat1);
+      const cosLat1 = Math.cos(lat1);
+      const sinAd = Math.sin(angularDist);
+      const cosAd = Math.cos(angularDist);
+
+      const lat2 = Math.asin(sinLat1 * cosAd + cosLat1 * sinAd * Math.cos(bearing));
+      const lon2 = lon1 + Math.atan2(
+        Math.sin(bearing) * sinAd * cosLat1,
+        cosAd - sinLat1 * Math.sin(lat2)
+      );
+
+      const resLat = toDegrees(lat2);
+      const resLon = toDegrees(lon2);
+
+      return {
+        lat: resLat,
+        lon: resLon,
+        deltaLat: resLat - lat1Deg,
+        deltaLon: resLon - lon1Deg
+      };
+    }
+
+    // Membuat URL Google Maps, Street View, dan Rute
+    function buildGoogleLinks(obsLat, obsLon, objLat, objLon) {
+      return {
+        maps: `https://www.google.com/maps/search/?api=1&query=${objLat.toFixed(7)},${objLon.toFixed(7)}`,
+        streetView: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${objLat.toFixed(7)},${objLon.toFixed(7)}`,
+        directions: `https://www.google.com/maps/dir/?api=1&origin=${obsLat.toFixed(7)},${obsLon.toFixed(7)}&destination=${objLat.toFixed(7)},${objLon.toFixed(7)}&travelmode=walking`
+      };
+    }
+
+    // =========================================================
+    // 4. Fungsi Utama: Hitung & Render ke UI + Peta
+    // =========================================================
+    function calculateAndRender(shouldFitBounds = true) {
+      const obsLat = parseFloat(document.getElementById('obsLat').value);
+      const obsLon = parseFloat(document.getElementById('obsLon').value);
+      const obsAcc = Math.max(0, parseFloat(document.getElementById('obsAcc').value) || 0);
+      const bearing = parseFloat(document.getElementById('targetBearing').value);
+      const dist = parseFloat(document.getElementById('targetDist').value);
+
+      if (isNaN(obsLat) || isNaN(obsLon) || isNaN(bearing) || isNaN(dist)) {
+        showToast('Mohon lengkapi semua angka koordinat, bearing, dan jarak dengan benar.', 'error');
+        return;
+      }
+
+      // Hitung target aktual dan pembanding 1 meter
+      const target = calculateDestination(obsLat, obsLon, dist, bearing);
+      const target1m = calculateDestination(obsLat, obsLon, 1.0, bearing);
+
+      const links = buildGoogleLinks(obsLat, obsLon, target.lat, target.lon);
+      const links1m = buildGoogleLinks(obsLat, obsLon, target1m.lat, target1m.lon);
+
+      // Update panel hasil
+      document.getElementById('resDistLabel').textContent = dist.toFixed(1);
+      document.getElementById('resBearingLabel').textContent = bearing.toFixed(1);
+      document.getElementById('resLat').textContent = `${target.lat.toFixed(7)}°`;
+      document.getElementById('resLon').textContent = `${target.lon.toFixed(7)}°`;
+
+      const dLatSign = target.deltaLat >= 0 ? '+' : '';
+      const dLonSign = target.deltaLon >= 0 ? '+' : '';
+      document.getElementById('resDeltaLat').textContent = `${dLatSign}${target.deltaLat.toFixed(8)}°`;
+      document.getElementById('resDeltaLon').textContent = `${dLonSign}${target.deltaLon.toFixed(8)}°`;
+
+      document.getElementById('resCompare1m').textContent = `${target1m.lat.toFixed(7)}°, ${target1m.lon.toFixed(7)}°`;
+      document.getElementById('linkCompare1m').href = links1m.maps;
+
+      // Update semua tombol/link Google Maps
+      document.getElementById('resultCardLink').href = links.maps;
+      document.getElementById('btnGoogleMaps').href = links.maps;
+      document.getElementById('btnStreetView').href = links.streetView;
+      document.getElementById('btnDirections').href = links.directions;
+
+      // Render marker & overlay di Leaflet
+      if (observerMarker) map.removeLayer(observerMarker);
+      if (accuracyCircle) map.removeLayer(accuracyCircle);
+      if (targetMarker) map.removeLayer(targetMarker);
+      if (bearingLine) map.removeLayer(bearingLine);
+
+      // Lingkaran Akurasi GPS Observer
+      if (obsAcc > 0) {
+        accuracyCircle = L.circle([obsLat, obsLon], {
+          radius: obsAcc,
+          color: '#00f0ff',
+          weight: 1.5,
+          opacity: 0.7,
+          fillColor: '#00f0ff',
+          fillOpacity: 0.1
+        }).addTo(map);
+      }
+
+      // Marker Observer
+      observerMarker = L.circleMarker([obsLat, obsLon], {
+        radius: 7,
+        fillColor: '#00f0ff',
+        color: '#ffffff',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 1
+      })
+        .addTo(map)
+        .bindPopup(
+          `<div style="font-size:12px;line-height:1.45;">
+            <strong style="color:#00f0ff;">OBSERVER / DEVICE</strong><br/>
+            Lat: <code>${obsLat.toFixed(6)}°</code><br/>
+            Lon: <code>${obsLon.toFixed(6)}°</code><br/>
+            Akurasi GPS: <strong>${obsAcc} m</strong>
+          </div>`
+        );
+
+      // Garis Vektor Bearing dari Observer ke Objek
+      bearingLine = L.polyline(
+        [
+          [obsLat, obsLon],
+          [target.lat, target.lon]
+        ],
+        {
+          color: '#f59e0b',
+          weight: 2.5,
+          dashArray: '6, 6'
+        }
+      ).addTo(map);
+
+      // Marker Objek Target
+      const popupHtml = `
+        <div style="font-size:12px;line-height:1.5;min-width:190px;">
+          <strong style="color:#f43f5e;">POSISI OBJEK TARGET</strong><br/>
+          Lat: <code>${target.lat.toFixed(7)}°</code><br/>
+          Lon: <code>${target.lon.toFixed(7)}°</code><br/>
+          Jarak: <strong>${dist.toFixed(1)} m</strong> | Bearing: <strong>${bearing.toFixed(1)}°</strong>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">
+            <a href="${links.maps}" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;text-decoration:underline;font-weight:600;">Google Maps</a>
+            <a href="${links.streetView}" target="_blank" rel="noopener noreferrer" style="color:#fbbf24;text-decoration:underline;font-weight:600;">Street View</a>
+            <a href="${links.directions}" target="_blank" rel="noopener noreferrer" style="color:#34d399;text-decoration:underline;font-weight:600;">Rute</a>
+          </div>
+        </div>
+      `;
+
+      targetMarker = L.circleMarker([target.lat, target.lon], {
+        radius: 8,
+        fillColor: '#f43f5e',
+        color: '#ffffff',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 1
+      })
+        .addTo(map)
+        .bindPopup(popupHtml)
+        .openPopup();
+
+      if (shouldFitBounds) {
+        const bounds = L.latLngBounds([
+          [obsLat, obsLon],
+          [target.lat, target.lon]
+        ]);
+        if (accuracyCircle) bounds.extend(accuracyCircle.getBounds());
+        map.fitBounds(bounds, { padding: [45, 45], maxZoom: 20 });
+      }
+    }
+
+    // =========================================================
+    // 5. Geolocation API: Ambil GPS Perangkat (Actual)
+    // =========================================================
+    document.getElementById('btnGetGPS').addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        showToast('Browser ini tidak mendukung Geolocation API.', 'error');
+        return;
+      }
+
+      setStatus('GPS...');
+      showToast('Mengambil posisi GPS presisi tinggi...', 'info');
+
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          document.getElementById('obsLat').value = latitude.toFixed(6);
+          document.getElementById('obsLon').value = longitude.toFixed(6);
+          document.getElementById('obsAcc').value = Math.round(accuracy);
+          setStatus('GPS LOCK');
+          showToast(`GPS diperoleh! Akurasi ±${Math.round(accuracy)} m.`, 'success');
+          calculateAndRender(true);
+        },
+        (err) => {
+          setStatus('GPS ERR');
+          let msg = 'Gagal mengambil lokasi GPS.';
+          if (err.code === 1) msg = 'Izin lokasi ditolak. Aktifkan izin GPS di browser.';
+          else if (err.code === 2) msg = 'Sinyal lokasi tidak tersedia.';
+          else if (err.code === 3) msg = 'Waktu tunggu GPS habis (timeout).';
+          showToast(msg, 'error');
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 15000,
+          maximumAge: 0
+        }
+      );
+    });
+
+    // =========================================================
+    // 6. Tesseract.js OCR: Baca Screenshot Otomatis
+    // =========================================================
+    document.getElementById('ocrFileInput').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const wrap = document.getElementById('ocrProgressWrap');
+      const statusText = document.getElementById('ocrStatusText');
+      const percentText = document.getElementById('ocrPercent');
+      const bar = document.getElementById('ocrProgressBar');
+      const rawDetails = document.getElementById('ocrRawDetails');
+      const rawPre = document.getElementById('ocrRawText');
+
+      wrap.classList.remove('hidden');
+      rawDetails.classList.add('hidden');
+      bar.style.width = '5%';
+      percentText.textContent = '5%';
+      statusText.textContent = 'Menyiapkan engine OCR...';
+      setStatus('OCR...');
+
+      try {
+        const result = await Tesseract.recognize(file, 'eng', {
+          logger: (m) => {
+            if (m.status === 'recognizing text') {
+              const pct = Math.round((m.progress || 0) * 100);
+              bar.style.width = `${pct}%`;
+              percentText.textContent = `${pct}%`;
+              statusText.textContent = 'Membaca teks dari screenshot...';
+            }
+          }
+        });
+
+        const text = result.data.text || '';
+        rawPre.textContent = text;
+        rawDetails.classList.remove('hidden');
+        bar.style.width = '100%';
+        percentText.textContent = '100%';
+
+        // Ekstraksi nilai menggunakan Regex
+        const latMatch = text.match(/LAT(?:ITUDE)?[^\d\-]*(-?\d{1,3}\.\d+)/i);
+        const lonMatch = text.match(/LON(?:GITUDE)?[^\d\-]*(-?\d{1,3}\.\d+)/i);
+        const accMatch = text.match(/ACCURACY[^\d]*(\d+(?:\.\d+)?)/i);
+        const bearingMatch = text.match(/BEARING[^\d]*(\d+(?:\.\d+)?)/i);
+        const distMatch = text.match(/(?:DISTANCE|EST(?:\s*\(RSSI\))?)[^\d]*(\d+(?:\.\d+)?)/i);
+
+        let updatedCount = 0;
+        if (latMatch) { document.getElementById('obsLat').value = latMatch[1]; updatedCount++; }
+        if (lonMatch) { document.getElementById('obsLon').value = lonMatch[1]; updatedCount++; }
+        if (accMatch) { document.getElementById('obsAcc').value = accMatch[1]; updatedCount++; }
+        if (bearingMatch) { document.getElementById('targetBearing').value = bearingMatch[1]; updatedCount++; }
+        if (distMatch) { document.getElementById('targetDist').value = distMatch[1]; updatedCount++; }
+
+        if (updatedCount > 0) {
+          statusText.textContent = `Berhasil mengekstrak ${updatedCount} parameter.`;
+          setStatus('OCR OK');
+          showToast(`OCR selesai: ${updatedCount} nilai otomatis diisi.`, 'success');
+          calculateAndRender(true);
+        } else {
+          statusText.textContent = 'Teks terbaca, tetapi parameter spesifik tidak ditemukan.';
+          setStatus('READY');
+          showToast('OCR selesai, silakan periksa teks mentah atau input manual.', 'warn');
+        }
+      } catch (err) {
+        statusText.textContent = 'Gagal memproses gambar OCR.';
+        setStatus('OCR ERR');
+        showToast('Terjadi kesalahan saat membaca screenshot.', 'error');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    // =========================================================
+    // 7. Event Listener Tombol Lainnya
+    // =========================================================
+    document.getElementById('btnCalculate').addEventListener('click', () => {
+      calculateAndRender(true);
+      showToast('Koordinat objek berhasil dihitung.', 'success');
+    });
+
+    document.getElementById('btnResetDefault').addEventListener('click', () => {
+      document.getElementById('obsLat').value = DEFAULT_DATA.lat;
+      document.getElementById('obsLon').value = DEFAULT_DATA.lon;
+      document.getElementById('obsAcc').value = DEFAULT_DATA.acc;
+      document.getElementById('targetBearing').value = DEFAULT_DATA.bearing;
+      document.getElementById('targetDist').value = DEFAULT_DATA.dist;
+      calculateAndRender(true);
+      showToast('Data dikembalikan ke studi kasus default.', 'info');
+    });
+
+    document.getElementById('btnCopyCoord').addEventListener('click', () => {
+      const lat = document.getElementById('resLat').textContent.replace('°', '');
+      const lon = document.getElementById('resLon').textContent.replace('°', '');
+      if (lat === '--' || lon === '--') return;
+
+      const textToCopy = `${lat}, ${lon}`;
+      const tempInput = document.createElement('textarea');
+      tempInput.value = textToCopy;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      try {
+        document.execCommand('copy');
+        showToast(`Disalin: ${textToCopy}`, 'success');
+      } catch {
+        showToast('Gagal menyalin koordinat.', 'error');
+      }
+      document.body.removeChild(tempInput);
+    });
+
+    // Hitung otomatis saat halaman dimuat
+    window.addEventListener('load', () => {
+      calculateAndRender(true);
+      setTimeout(() => map.invalidateSize(), 200);
+    });
+  </script>
+</body>
+</html>
+```
