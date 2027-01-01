@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GeoBearing Terrain Area + Wi-Fi Scan</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --card: #111827;
+      --border: #1f2937;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --accent: #38bdf8;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 12px; line-height: 1.4; }
+    .container { max-width: 1000px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    h1 { font-size: 1.2rem; margin: 0; color: var(--accent); }
+    .subtitle { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .notice {
+      border-left: 4px solid var(--warn);
+      background: #1f1908;
+      color: #fde68a;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 0.79rem;
+    }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 12px; }
+    .card-title {
+      font-size: 0.9rem; font-weight: 700; margin: 0 0 8px 0; color: #f3f4f6;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+    label { display: block; font-size: 0.72rem; color: var(--muted); margin-bottom: 3px; }
+    input[type="number"], input[type="text"], input[type="file"], select, textarea {
+      width: 100%; padding: 8px; border-radius: 6px; border: 1px solid #374151;
+      background: #0f172a; color: var(--text); font-size: 0.85rem;
+    }
+    button {
+      padding: 8px 11px; border-radius: 6px; border: none; font-weight: 600; font-size: 0.8rem;
+      cursor: pointer; background: var(--accent); color: #0b1120;
+    }
+    button.secondary { background: #374151; color: var(--text); }
+    button.success { background: var(--success); color: #052e16; }
+    button.warn { background: var(--warn); color: #451a03; }
+    button.danger { background: var(--danger); color: #fff; }
+    button.mode-btn.active { background: var(--accent); color: #0b1120; outline: 2px solid #7dd3fc; }
+    .btn-row, .map-modes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .map-modes { margin-top: 0; margin-bottom: 8px; }
+    .map-frame {
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #0f172a;
+    }
+    .inspector-top {
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #0b172a;
+      border-bottom: 1px solid #1e3a5f;
+      font-size: 0.82rem;
+    }
+    .inspector-top strong { color: #f8fafc; }
+    #map { height: 380px; width: 100%; z-index: 1; }
+    .inspector-bottom {
+      display: none;
+      padding: 10px 12px;
+      background: #081224;
+      border-top: 1px solid #1e3a5f;
+      font-size: 0.8rem;
+      line-height: 1.45;
+    }
+    .inspector-bottom .meta { color: var(--accent); font-weight: 600; }
+    .inspector-bottom .coord { color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; margin-top: 10px; }
+    .box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 9px 10px; }
+    .box small { color: var(--muted); display: block; font-size: 0.72rem; }
+    .box strong { font-size: 0.96rem; color: var(--success); }
+    .compass-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .compass-info { flex: 1; min-width: 190px; }
+    .heading-val { font-size: 1.45rem; font-weight: 700; color: var(--warn); }
+    .toggle-row { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 0.8rem; }
+    .result-box { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px; margin-top: 8px; }
+    .coord-out { font-size: 1.05rem; font-weight: 700; color: var(--success); word-break: break-all; }
+    .links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .links a {
+      display: inline-block; padding: 6px 9px; border-radius: 6px; background: #1e293b;
+      color: var(--accent); text-decoration: none; font-size: 0.76rem; border: 1px solid #334155;
+    }
+    .obj-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); gap: 8px; margin-top: 10px; }
+    .obj-card { background: #0f172a; border: 1px solid #334155; border-radius: 8px; padding: 10px; font-size: 0.78rem; }
+    .obj-card strong { color: var(--accent); font-size: 0.86rem; }
+    .obj-meta { color: var(--muted); margin-top: 4px; line-height: 1.45; }
+    .obj-coord { color: var(--success); font-weight: 700; margin-top: 5px; word-break: break-all; }
+    .badge-wifi { background: #0284c7; color: #fff; padding: 1px 6px; border-radius: 4px; font-size: 0.68rem; }
+    .badge-bts { background: #d97706; color: #fff; padding: 1px 6px; border-radius: 4px; font-size: 0.68rem; }
+    .status { font-size: 0.76rem; color: var(--muted); margin-top: 6px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>GeoBearing Terrain Area + Wi-Fi Scan</h1>
+    <div class="subtitle">Terrain Map • Inspector Bar • Tap Area 2D/3D • GPS Aktual • Kompas Digital • Scan Wi-Fi (server_gabungan.py) • Google Maps</div>
+  </header>
+
+  <div class="notice">
+    <strong>Pengumuman Pengukuran:</strong> Luas 2D adalah proyeksi datar; estimasi 3D memakai grid elevasi Open-Meteo (indikatif untuk lembah/bukit). Koordinat objek Wi-Fi/BTS dari RSSI bersifat estimasi relatif terhadap GPS observer, bearing, dan kalibrasi <em>path loss</em>; tautan Street View akan menyesuaikan ke panorama jalan terdekat bila titik RF tidak memiliki cakupan langsung.
+  </div>
+
+  <!-- 1. Peta Interaktif -->
+  <div class="card">
+    <div class="card-title">
+      <span>1. Peta Interaktif (Terrain / OSM / Satelit) &amp; Tools Tap</span>
+      <span id="mapModeLabel" style="font-size:0.75rem;color:var(--accent);">Mode: Geser Peta</span>
+    </div>
+    <div class="map-modes">
+      <button type="button" class="secondary mode-btn active" data-mode="pan">Geser Peta</button>
+      <button type="button" class="secondary mode-btn" data-mode="observer">Pasang Pin Observer</button>
+      <button type="button" class="secondary mode-btn" data-mode="target">Pasang Pin Target</button>
+      <button type="button" class="secondary mode-btn" data-mode="area">Tap Titik Area</button>
+    </div>
+
+    <div class="map-frame">
+      <div id="objInspectorTop" class="inspector-top">
+        <span id="inspectorTopText"><strong>OBJ</strong></span>
+        <button type="button" class="danger" id="btnCloseInspector">X CLOSE</button>
+      </div>
+      <div id="map"></div>
+      <div id="objInspectorBottom" class="inspector-bottom">
+        <div class="meta" id="inspectorBottomMeta">-</div>
+        <div class="coord" id="inspectorBottomCoord">-</div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <select id="gridDensity" style="width:auto;min-width:155px;">
+        <option value="7">Grid Elevasi: 7×7</option>
+        <option value="9" selected>Grid Elevasi: 9×9</option>
+        <option value="11">Grid Elevasi: 11×11</option>
+      </select>
+      <button type="button" class="success" id="btnCalc3D">Hitung Luas 2D &amp; 3D</button>
+      <button type="button" class="warn" id="btnUndoArea">Hapus Titik Terakhir</button>
+      <button type="button" class="danger" id="btnClearArea">Reset Area</button>
+    </div>
+    <div class="status" id="mapStatus">Layer default: Terrain / Kontur (OpenTopoMap).</div>
+    <div class="stats">
+      <div class="box"><small>Titik Area</small><strong id="ptCount">0</strong></div>
+      <div class="box"><small>Keliling 2D</small><strong id="perim2D">0 m</strong></div>
+      <div class="box"><small>Luas 2D</small><strong id="area2D">0 m² (0 ha)</strong></div>
+      <div class="box"><small>Estimasi Luas 3D</small><strong id="area3D">-</strong></div>
+      <div class="box"><small>Rentang Elevasi</small><strong id="elevRange">-</strong></div>
+      <div class="box"><small>Faktor Kemiringan</small><strong id="slopeFactor">-</strong></div>
+    </div>
+  </div>
+
+  <!-- 2. Scan Objek Wi-Fi (server_gabungan.py) -->
+  <div class="card">
+    <div class="card-title">
+      <span>2. Scan Objek Wi-Fi Real-Time (server_gabungan.py)</span>
+      <span id="wifiCountBadge" style="font-size:0.75rem;color:var(--success);">0 Objek</span>
+    </div>
+    <div class="grid">
+      <div>
+        <label>Endpoint server_gabungan.py</label>
+        <input type="text" id="wifiEndpoint" value="http://127.0.0.1:8080/scan" />
+      </div>
+      <div>
+        <label>Tx Power @1m (dBm)</label>
+        <input type="number" id="txPower" value="-45" step="1" />
+      </div>
+      <div>
+        <label>Path Loss Exponent (n)</label>
+        <input type="number" id="pathExp" value="2.7" step="0.1" />
+      </div>
+      <div>
+        <label>Auto-Poll (detik, 0 = mati)</label>
+        <input type="number" id="pollInterval" value="0" min="0" step="1" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="success" id="btnScanWifi">Scan Wi-Fi Sekarang</button>
+      <button type="button" class="warn" id="btnTogglePoll">Mulai Auto-Poll</button>
+      <button type="button" class="secondary" id="btnAddManualObj">Tambah Wi-Fi Manual</button>
+      <button type="button" class="danger" id="btnClearObj">Hapus Objek</button>
+    </div>
+    <div style="margin-top:8px;">
+      <label>Fallback Paste JSON (jika endpoint memakai path berbeda)</label>
+      <textarea id="jsonPaste" rows="2" placeholder='[{"ssid":"AP-Posko","bssid":"AA:BB:CC:11:22:33","rssi":-62,"frequency":2437}]'></textarea>
+      <div class="btn-row">
+        <button type="button" class="secondary" id="btnParseJson">Proses JSON</button>
+      </div>
+    </div>
+    <div class="status" id="scanStatus">Siap terhubung ke server_gabungan.py di Termux.</div>
+    <div class="obj-grid" id="objCards"></div>
+  </div>
+
+  <!-- 3. GPS Observer & Kompas -->
+  <div class="card">
+    <div class="card-title">3. GPS Observer &amp; Kompas Digital</div>
+    <div class="grid">
+      <div>
+        <label>Observer Latitude</label>
+        <input type="number" step="any" id="obsLat" value="-4.786380" />
+      </div>
+      <div>
+        <label>Observer Longitude</label>
+        <input type="number" step="any" id="obsLon" value="119.614920" />
+      </div>
+      <div>
+        <label>Akurasi GPS (m)</label>
+        <input type="number" step="any" id="obsAcc" value="12" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button type="button" id="btnGetGPS">Ambil GPS Aktual</button>
+      <button type="button" class="secondary" id="btnCenterObs">Fokus Observer</button>
+    </div>
+    <div class="status" id="gpsStatus">Siap mengambil posisi GPS.</div>
+    <div class="compass-wrap" style="margin-top:10px;">
+      <svg id="compassSvg" viewBox="0 0 120 120" width="104" height="104">
+        <circle cx="60" cy="60" r="54" fill="#0f172a" stroke="#334155" stroke-width="3" />
+        <text x="60" y="18" text-anchor="middle" fill="#ef4444" font-size="12" font-weight="bold">U</text>
+        <text x="60" y="110" text-anchor="middle" fill="#9ca3af" font-size="10">S</text>
+        <text x="106" y="64" text-anchor="middle" fill="#9ca3af" font-size="10">T</text>
+        <text x="14" y="64" text-anchor="middle" fill="#9ca3af" font-size="10">B</text>
+        <g id="compassNeedle" transform="rotate(0 60 60)">
+          <polygon points="60,24 54,60 66,60" fill="#ef4444" />
+          <polygon points="60,96 54,60 66,60" fill="#e5e7eb" />
+        </g>
+        <circle cx="60" cy="60" r="4" fill="#f59e0b" />
+      </svg>
+      <div class="compass-info">
+        <div class="heading-val" id="headingReadout">--°</div>
+        <div class="btn-row">
+          <button type="button" class="warn" id="btnStartCompass">Aktifkan Kompas</button>
+          <button type="button" class="secondary" id="btnLockBearing">Kunci Bearing</button>
+        </div>
+        <label class="toggle-row">
+          <input type="checkbox" id="chkAutoSync" />
+          Auto-Sync ke input Bearing
+        </label>
+        <div class="status" id="compassStatus">Sensor kompas belum aktif.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. OCR & Target Forward -->
+  <div class="card">
+    <div class="card-title">4. OCR Screenshot &amp; Kalkulator Target</div>
+    <input type="file" id="ocrFile" accept="image/*" />
+    <div class="btn-row">
+      <button type="button" class="secondary" id="btnRunOCR">Baca OCR Screenshot</button>
+    </div>
+    <div class="status" id="ocrStatus">Opsional: ekstrak koordinat dari screenshot.</div>
+    <div class="grid" style="margin-top:10px;">
+      <div>
+        <label>Bearing (0°–360°)</label>
+        <input type="number" step="any" id="bearingInput" value="164.1" />
+      </div>
+      <div>
+        <label>Jarak (meter)</label>
+        <input type="number" step="any" id="distanceInput" value="15.8" />
+      </div>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="success" id="btnCalcTarget">Hitung Target</button>
+      <button type="button" class="secondary" id="btnCopyTarget">Salin Target</button>
+    </div>
+    <div class="result-box">
+      <div class="coord-out" id="targetResult">- , -</div>
+      <div class="links" id="gmapsLinks" style="display:none;">
+        <a id="linkPin" target="_blank" rel="noopener">Pin Google Maps</a>
+        <a id="linkStreetView" target="_blank" rel="noopener">Street View</a>
+        <a id="linkRoute" target="_blank" rel="noopener">Rute Navigasi</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const R_EARTH = 6371000;
+  let mapMode = 'pan';
+  let currentHeading = null;
+  let lastTarget = null;
+  let polyPoints = [];
+  let pollTimer = null;
+  let rfEntries = [];
+
+  const toRad = d => (d * Math.PI) / 180;
+  const toDeg = r => (r * 180) / Math.PI;
+
+  const obsLatEl = document.getElementById('obsLat');
+  const obsLonEl = document.getElementById('obsLon');
+  const obsAccEl = document.getElementById('obsAcc');
+  const bearingEl = document.getElementById('bearingInput');
+  const distEl = document.getElementById('distanceInput');
+
+  const initLat = parseFloat(obsLatEl.value) || -4.78638;
+  const initLon = parseFloat(obsLonEl.value) || 119.61492;
+
+  const terrainLayer = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: '&copy; OpenTopoMap' });
+  const osmLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' });
+  const satLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, attribution: '&copy; Esri' });
+
+  const areaLayer = L.layerGroup();
+  const rfLayer = L.layerGroup();
+
+  const map = L.map('map', { center: [initLat, initLon], zoom: 16, layers: [terrainLayer, areaLayer, rfLayer] });
+  L.control.layers(
+    { 'Terrain (OpenTopoMap)': terrainLayer, 'OpenStreetMap': osmLayer, 'Satelit (Esri)': satLayer },
+    { 'Area Poligon': areaLayer, 'Objek Wi-Fi / BTS': rfLayer }
+  ).addTo(map);
+
+  let obsMarker = L.circleMarker([initLat, initLon], { radius: 8, color: '#38bdf8', fillColor: '#0ea5e9', fillOpacity: 0.9, weight: 2 }).addTo(map).bindPopup('Observer');
+  let accCircle = L.circle([initLat, initLon], { radius: parseFloat(obsAccEl.value) || 10, color: '#38bdf8', fillColor: '#38bdf8', fillOpacity: 0.12, weight: 1 }).addTo(map);
+  let targetMarker = null;
+  let azimuthLine = null;
+
+  function formatDistance(distM) {
+    return distM >= 1000 ? `${(distM / 1000).toFixed(2)} km` : `${Math.round(distM)} m`;
+  }
+
+  function buildGoogleLinks(oLat, oLon, tLat, tLon) {
+    return {
+      pinUrl: `https://www.google.com/maps?q=${tLat.toFixed(6)},${tLon.toFixed(6)}`,
+      svUrl: `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${tLat.toFixed(6)},${tLon.toFixed(6)}`,
+      routeUrl: `https://www.google.com/maps/dir/?api=1&origin=${oLat.toFixed(6)},${oLon.toFixed(6)}&destination=${tLat.toFixed(6)},${tLon.toFixed(6)}&travelmode=driving`
+    };
+  }
+
+  function showInspector(entry, openPopup = false) {
+    const topBar = document.getElementById('objInspectorTop');
+    const bottomBar = document.getElementById('objInspectorBottom');
+    const distLabel = formatDistance(entry.dist);
+
+    document.getElementById('inspectorTopText').innerHTML = `<strong>${entry.type} &mdash; ${entry.name}</strong>`;
+    document.getElementById('inspectorBottomMeta').textContent =
+      `${entry.name} - ${entry.id} • ${entry.rssi} dBm • ${distLabel}`;
+    document.getElementById('inspectorBottomCoord').textContent =
+      `Lat ${entry.lat.toFixed(4)}, Lon ${entry.lon.toFixed(4)} • Bearing ${entry.brng.toFixed(1)}°`;
+
+    topBar.style.display = 'flex';
+    bottomBar.style.display = 'block';
+
+    if (openPopup && entry.marker) {
+      entry.marker.openPopup();
+    }
+  }
+
+  document.getElementById('btnCloseInspector').addEventListener('click', () => {
+    document.getElementById('objInspectorTop').style.display = 'none';
+    document.getElementById('objInspectorBottom').style.display = 'none';
+    map.closePopup();
+  });
+
+  function projectCoord(lat1, lon1, brngDeg, distM) {
+    const delta = distM / R_EARTH;
+    const theta = toRad(brngDeg);
+    const phi1 = toRad(lat1);
+    const lam1 = toRad(lon1);
+    const sinPhi2 = Math.sin(phi1) * Math.cos(delta) + Math.cos(phi1) * Math.sin(delta) * Math.cos(theta);
+    const phi2 = Math.asin(Math.max(-1, Math.min(1, sinPhi2)));
+    const y = Math.sin(theta) * Math.sin(delta) * Math.cos(phi1);
+    const x = Math.cos(delta) - Math.sin(phi1) * Math.sin(phi2);
+    const lam2 = lam1 + Math.atan2(y, x);
+    return { lat: toDeg(phi2), lon: ((toDeg(lam2) + 540) % 360) - 180 };
+  }
+
+  function calcInverse(lat1, lon1, lat2, lon2) {
+    const phi1 = toRad(lat1), phi2 = toRad(lat2);
+    const dPhi = toRad(lat2 - lat1), dLam = toRad(lon2 - lon1);
+    const a = Math.sin(dPhi / 2) ** 2 + Math.cos(phi1) * Math.cos(phi2) * Math.sin(dLam / 2) ** 2;
+    const distance = 2 * R_EARTH * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const y = Math.sin(dLam) * Math.cos(phi2);
+    const x = Math.cos(phi1) * Math.sin(phi2) - Math.sin(phi1) * Math.cos(phi2) * Math.cos(dLam);
+    return { distance, bearing: (toDeg(Math.atan2(y, x)) + 360) % 360 };
+  }
+
+  function updateObserverVisual(pan = false) {
+    const lat = parseFloat(obsLatEl.value), lon = parseFloat(obsLonEl.value), acc = Math.max(0, parseFloat(obsAccEl.value) || 0);
+    if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+    obsMarker.setLatLng([lat, lon]).setPopupContent(`Observer<br>${lat.toFixed(6)}, ${lon.toFixed(6)}<br>±${acc.toFixed(1)} m`);
+    accCircle.setLatLng([lat, lon]).setRadius(acc);
+    if (pan) map.setView([lat, lon], Math.min(Math.max(map.getZoom(), 16), 19));
+    updateLine();
+  }
+
+  function updateTargetVisual(lat, lon) {
+    if (!targetMarker) targetMarker = L.circleMarker([lat, lon], { radius: 8, color: '#ef4444', fillColor: '#f59e0b', fillOpacity: 0.9, weight: 2 }).addTo(map);
+    targetMarker.setLatLng([lat, lon]).setPopupContent(`Target<br>${lat.toFixed(6)}, ${lon.toFixed(6)}`);
+    updateLine();
+  }
+
+  function updateLine() {
+    if (!targetMarker) return;
+    const pts = [obsMarker.getLatLng(), targetMarker.getLatLng()];
+    if (!azimuthLine) azimuthLine = L.polyline(pts, { color: '#f59e0b', weight: 2, dashArray: '6, 6' }).addTo(map);
+    else azimuthLine.setLatLngs(pts);
+  }
+
+  function renderResultLinks(obsLat, obsLon, tgtLat, tgtLon) {
+    lastTarget = { lat: tgtLat, lon: tgtLon };
+    const links = buildGoogleLinks(obsLat, obsLon, tgtLat, tgtLon);
+    document.getElementById('targetResult').textContent = `${tgtLat.toFixed(6)}, ${tgtLon.toFixed(6)}`;
+    document.getElementById('linkPin').href = links.pinUrl;
+    document.getElementById('linkStreetView').href = links.svUrl;
+    document.getElementById('linkRoute').href = links.routeUrl;
+    document.getElementById('gmapsLinks').style.display = 'flex';
+  }
+
+  function normalizePayload(raw) {
+    const arr = Array.isArray(raw) ? raw : (raw.items || raw.results || raw.wifi || raw.networks || raw.scan || []);
+    return arr.map((n, i) => ({
+      type: (n.type || (n.cell_id ? 'BTS' : 'WIFI')).toUpperCase(),
+      name: n.ssid || n.name || `WiFi-${i + 1}`,
+      id: n.bssid || n.mac || n.id || 'Unknown',
+      rssi: Number(n.rssi ?? n.level ?? n.signal ?? n.dbm ?? -70),
+      freq: n.frequency ? `${n.frequency} MHz` : (n.freq || '-'),
+      bearing: n.bearing !== undefined ? Number(n.bearing) : undefined,
+      distance: n.distance !== undefined ? Number(n.distance) : undefined
+    }));
+  }
+
+  function estimateDistanceFromRSSI(rssi, txPower, n) {
+    return Math.max(1, Math.min(20000, Math.pow(10, (txPower - rssi) / (10 * n))));
+  }
+
+  function renderWifiObjects(rawList) {
+    const list = normalizePayload(rawList);
+    const oLat = parseFloat(obsLatEl.value), oLon = parseFloat(obsLonEl.value);
+    const baseBrng = currentHeading !== null ? currentHeading : (parseFloat(bearingEl.value) || 0);
+    const txPower = parseFloat(document.getElementById('txPower').value) || -45;
+    const pathN = parseFloat(document.getElementById('pathExp').value) || 2.7;
+
+    rfLayer.clearLayers();
+    rfEntries = [];
+    const cardsEl = document.getElementById('objCards');
+    cardsEl.innerHTML = '';
+
+    list.forEach((item, idx) => {
+      const brng = item.bearing !== undefined && !Number.isNaN(item.bearing) ? item.bearing : (baseBrng + (idx % 12) * 3) % 360;
+      const dist = item.distance !== undefined && !Number.isNaN(item.distance) ? item.distance : estimateDistanceFromRSSI(item.rssi, txPower, pathN);
+      const pos = projectCoord(oLat, oLon, brng, dist);
+      const color = item.type === 'BTS' ? '#f59e0b' : '#22c55e';
+      const distLabel = formatDistance(dist);
+      const links = buildGoogleLinks(oLat, oLon, pos.lat, pos.lon);
+
+      const popupHtml = `
+        <div style="min-width:195px;line-height:1.45;color:#0f172a;">
+          <strong>${item.name}</strong><br>
+          Lat ${pos.lat.toFixed(5)}, Lon ${pos.lon.toFixed(5)}<br>
+          Distance: ${distLabel}<br>
+          <a href="${links.svUrl}" target="_blank" rel="noopener">Street View</a> |
+          <a href="${links.routeUrl}" target="_blank" rel="noopener">Rute</a>
+        </div>
+      `;
+
+      const marker = L.circleMarker([pos.lat, pos.lon], {
+        radius: 7, color: '#ffffff', fillColor: color, fillOpacity: 0.95, weight: 2
+      }).bindPopup(popupHtml).addTo(rfLayer);
+
+      L.polyline([[oLat, oLon], [pos.lat, pos.lon]], { color, weight: 1.5, dashArray: '4,4' }).addTo(rfLayer);
+
+      const entry = {
+        type: item.type, name: item.name, id: item.id, rssi: item.rssi,
+        freq: item.freq, brng, dist, lat: pos.lat, lon: pos.lon, marker
+      };
+      rfEntries.push(entry);
+
+      marker.on('click', () => showInspector(entry, false));
+
+      const card = document.createElement('div');
+      card.className = 'obj-card';
+      card.innerHTML = `
+        <div><span class="${item.type === 'BTS' ? 'badge-bts' : 'badge-wifi'}">${item.type}</span> <strong>${item.name}</strong></div>
+        <div class="obj-meta">ID: ${item.id}<br>RSSI: ${item.rssi} dBm • Freq: ${item.freq}<br>Distance: ${distLabel} • Bearing: ${brng.toFixed(1)}°</div>
+        <div class="obj-coord">Lat ${pos.lat.toFixed(6)}, Lon ${pos.lon.toFixed(6)}</div>
+        <div class="links">
+          <a href="#" data-focus-idx="${idx}">Fokus Peta</a>
+          <a target="_blank" rel="noopener" href="${links.pinUrl}">Pin Maps</a>
+          <a target="_blank" rel="noopener" href="${links.svUrl}">Street View</a>
+          <a target="_blank" rel="noopener" href="${links.routeUrl}">Rute</a>
+        </div>
+      `;
+      card.querySelector('[data-focus-idx]').addEventListener('click', (ev) => {
+        ev.preventDefault();
+        map.setView([entry.lat, entry.lon], Math.max(map.getZoom(), 16));
+        showInspector(entry, true);
+      });
+      cardsEl.appendChild(card);
+    });
+
+    if (rfEntries.length > 0) {
+      showInspector(rfEntries[0], false);
+    }
+
+    document.getElementById('wifiCountBadge').textContent = `${list.length} Objek`;
+    document.getElementById('scanStatus').textContent = `${list.length} objek diproses & diplot ke peta. Klik marker untuk membuka popup Street View | Rute.`;
+  }
+
+  async function scanFromServer() {
+    const url = document.getElementById('wifiEndpoint').value.trim();
+    const st = document.getElementById('scanStatus');
+    st.textContent = `Mengambil data dari ${url} ...`;
+    try {
+      const res = await fetch(url, { cache: 'no-store' });
+      const data = await res.json();
+      renderWifiObjects(data);
+    } catch (err) {
+      st.textContent = `Gagal terhubung ke server_gabungan.py (${err.message}). Cek port/CORS atau gunakan Paste JSON.`;
+    }
+  }
+
+  document.getElementById('btnScanWifi').addEventListener('click', scanFromServer);
+  document.getElementById('btnTogglePoll').addEventListener('click', (e) => {
+    if (pollTimer) {
+      clearInterval(pollTimer);
+      pollTimer = null;
+      e.target.textContent = 'Mulai Auto-Poll';
+      return;
+    }
+    const sec = Math.max(2, parseInt(document.getElementById('pollInterval').value, 10) || 5);
+    scanFromServer();
+    pollTimer = setInterval(scanFromServer, sec * 1000);
+    e.target.textContent = `Stop Poll (${sec}s)`;
+  });
+
+  document.getElementById('btnParseJson').addEventListener('click', () => {
+    try {
+      renderWifiObjects(JSON.parse(document.getElementById('jsonPaste').value.trim()));
+    } catch (e) {
+      document.getElementById('scanStatus').textContent = `JSON tidak valid: ${e.message}`;
+    }
+  });
+
+  document.getElementById('btnAddManualObj').addEventListener('click', () => {
+    const name = prompt('SSID / Nama Wi-Fi:', 'AP-Lapangan');
+    if (!name) return;
+    const rssi = parseFloat(prompt('RSSI (dBm):', '-64')) || -64;
+    renderWifiObjects([{ type: 'WIFI', name, bssid: 'MANUAL', rssi, frequency: 2412 }]);
+  });
+
+  document.getElementById('btnClearObj').addEventListener('click', () => {
+    rfLayer.clearLayers();
+    rfEntries = [];
+    document.getElementById('objCards').innerHTML = '';
+    document.getElementById('wifiCountBadge').textContent = '0 Objek';
+    document.getElementById('objInspectorTop').style.display = 'none';
+    document.getElementById('objInspectorBottom').style.display = 'none';
+  });
+
+  // Area 2D & 3D
+  function calcSphericalArea(coords) {
+    if (coords.length < 3) return 0;
+    let total = 0;
+    for (let i = 0; i < coords.length; i++) {
+      const p1 = coords[i], p2 = coords[(i + 1) % coords.length];
+      total += toRad(p2[1] - p1[1]) * (2 + Math.sin(toRad(p1[0])) + Math.sin(toRad(p2[0])));
+    }
+    return Math.abs((total * R_EARTH * R_EARTH) / 2);
+  }
+
+  function pointInPolygon(lat, lon, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const yi = poly[i][0], xi = poly[i][1], yj = poly[j][0], xj = poly[j][1];
+      if (((yi > lat) !== (yj > lat)) && lon < ((xj - xi) * (lat - yi)) / ((yj - yi) || 1e-12) + xi) inside = !inside;
+    }
+    return inside;
+  }
+
+  function redrawArea() {
+    areaLayer.clearLayers();
+    polyPoints.forEach((p, i) => L.circleMarker(p, { radius: 5, color: '#38bdf8', fillColor: '#0ea5e9', fillOpacity: 1 }).bindTooltip(`P${i + 1}`).addTo(areaLayer));
+    if (polyPoints.length >= 2) L.polyline(polyPoints, { color: '#f59e0b', weight: 2 }).addTo(areaLayer);
+    if (polyPoints.length >= 3) L.polygon(polyPoints, { color: '#22c55e', fillColor: '#22c55e', fillOpacity: 0.2, weight: 2 }).addTo(areaLayer);
+    document.getElementById('ptCount').textContent = polyPoints.length;
+    let perim = 0;
+    for (let i = 0; i < polyPoints.length; i++) {
+      if (polyPoints.length >= 2 && (i < polyPoints.length - 1 || polyPoints.length >= 3)) {
+        perim += L.latLng(polyPoints[i]).distanceTo(L.latLng(polyPoints[(i + 1) % polyPoints.length]));
+      }
+    }
+    document.getElementById('perim2D').textContent = `${perim.toFixed(1)} m`;
+    const a2d = calcSphericalArea(polyPoints);
+    document.getElementById('area2D').textContent = `${a2d.toFixed(1)} m² (${(a2d / 10000).toFixed(4)} ha)`;
+  }
+
+  async function calcTerrainArea3D() {
+    const st = document.getElementById('mapStatus');
+    if (polyPoints.length < 3) { st.textContent = 'Butuh minimal 3 titik area.'; return; }
+    const gridN = parseInt(document.getElementById('gridDensity').value, 10) || 9;
+    const lats = polyPoints.map(p => p[0]), lons = polyPoints.map(p => p[1]);
+    const minLat = Math.min(...lats), maxLat = Math.max(...lats), minLon = Math.min(...lons), maxLon = Math.max(...lons);
+    const sampleCoords = [], insideFlags = [];
+    for (let r = 0; r < gridN; r++) {
+      for (let c = 0; c < gridN; c++) {
+        const lat = minLat + (maxLat - minLat) * (r / (gridN - 1));
+        const lon = minLon + (maxLon - minLon) * (c / (gridN - 1));
+        sampleCoords.push([lat, lon]);
+        insideFlags.push(pointInPolygon(lat, lon, polyPoints));
+      }
+    }
+    const area2D = calcSphericalArea(polyPoints);
+    const dLatM = L.latLng(minLat, minLon).distanceTo(L.latLng(maxLat, minLon)) / (gridN - 1);
+    const dLonM = L.latLng(minLat, minLon).distanceTo(L.latLng(minLat, maxLon)) / (gridN - 1);
+    st.textContent = 'Mengambil elevasi grid Open-Meteo...';
+    try {
+      const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${sampleCoords.map(p=>p[0].toFixed(6)).join(',')}&longitude=${sampleCoords.map(p=>p[1].toFixed(6)).join(',')}`);
+      const elev = (await res.json()).elevation || [];
+      let sumSlope = 0, count = 0;
+      const validElev = [];
+      for (let r = 0; r < gridN - 1; r++) {
+        for (let c = 0; c < gridN - 1; c++) {
+          const i00 = r * gridN + c, i10 = (r + 1) * gridN + c, i01 = r * gridN + (c + 1);
+          if (!insideFlags[i00]) continue;
+          const e00 = elev[i00] ?? 0, e10 = elev[i10] ?? e00, e01 = elev[i01] ?? e00;
+          validElev.push(e00);
+          sumSlope += Math.sqrt(1 + ((e10 - e00) / Math.max(1, dLatM)) ** 2 + ((e01 - e00) / Math.max(1, dLonM)) ** 2);
+          count++;
+        }
+      }
+      const ratio = count > 0 ? sumSlope / count : 1;
+      const est3D = area2D * ratio;
+      document.getElementById('area3D').textContent = `${est3D.toFixed(1)} m² (${(est3D / 10000).toFixed(4)} ha)`;
+      document.getElementById('elevRange').textContent = `${Math.min(...validElev).toFixed(1)} – ${Math.max(...validElev).toFixed(1)} m`;
+      document.getElementById('slopeFactor').textContent = `${ratio.toFixed(4)}×`;
+      st.textContent = 'Estimasi 3D selesai.';
+    } catch (e) {
+      st.textContent = `Gagal elevasi: ${e.message}`;
+    }
+  }
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mapMode = btn.dataset.mode;
+      document.getElementById('mapModeLabel').textContent = `Mode: ${btn.textContent}`;
+    });
+  });
+
+  map.on('click', (e) => {
+    const { lat, lng: lon } = e.latlng;
+    if (mapMode === 'observer') {
+      obsLatEl.value = lat.toFixed(6); obsLonEl.value = lon.toFixed(6); updateObserverVisual(false);
+    } else if (mapMode === 'target') {
+      const oLat = parseFloat(obsLatEl.value), oLon = parseFloat(obsLonEl.value);
+      updateTargetVisual(lat, lon);
+      if (!Number.isNaN(oLat) && !Number.isNaN(oLon)) {
+        const inv = calcInverse(oLat, oLon, lat, lon);
+        bearingEl.value = inv.bearing.toFixed(1); distEl.value = inv.distance.toFixed(2);
+        renderResultLinks(oLat, oLon, lat, lon);
+      }
+    } else if (mapMode === 'area') {
+      polyPoints.push([lat, lon]); redrawArea();
+    }
+  });
+
+  document.getElementById('btnUndoArea').addEventListener('click', () => { polyPoints.pop(); redrawArea(); });
+  document.getElementById('btnClearArea').addEventListener('click', () => { polyPoints = []; redrawArea(); document.getElementById('area3D').textContent = '-'; });
+  document.getElementById('btnCalc3D').addEventListener('click', calcTerrainArea3D);
+
+  document.getElementById('btnCalcTarget').addEventListener('click', () => {
+    const lat1 = parseFloat(obsLatEl.value), lon1 = parseFloat(obsLonEl.value), brng = parseFloat(bearingEl.value), dist = parseFloat(distEl.value);
+    if ([lat1, lon1, brng, dist].some(Number.isNaN)) return;
+    const tgt = projectCoord(lat1, lon1, brng, dist);
+    updateObserverVisual(false); updateTargetVisual(tgt.lat, tgt.lon); renderResultLinks(lat1, lon1, tgt.lat, tgt.lon);
+    map.fitBounds(L.latLngBounds([[lat1, lon1], [tgt.lat, tgt.lon]]).pad(0.35));
+  });
+
+  document.getElementById('btnCopyTarget').addEventListener('click', () => {
+    if (lastTarget) navigator.clipboard?.writeText(`${lastTarget.lat.toFixed(6)}, ${lastTarget.lon.toFixed(6)}`);
+  });
+  document.getElementById('btnCenterObs').addEventListener('click', () => updateObserverVisual(true));
+
+  document.getElementById('btnGetGPS').addEventListener('click', () => {
+    const st = document.getElementById('gpsStatus');
+    navigator.geolocation?.getCurrentPosition(
+      (pos) => {
+        obsLatEl.value = pos.coords.latitude.toFixed(6);
+        obsLonEl.value = pos.coords.longitude.toFixed(6);
+        obsAccEl.value = pos.coords.accuracy.toFixed(1);
+        updateObserverVisual(true);
+        st.textContent = `GPS ±${pos.coords.accuracy.toFixed(1)} m.`;
+      },
+      (err) => { st.textContent = `Gagal GPS: ${err.message}`; },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  });
+
+  function handleOrientation(event) {
+    let heading = typeof event.webkitCompassHeading === 'number' ? event.webkitCompassHeading : (typeof event.alpha === 'number' ? (360 - event.alpha) % 360 : null);
+    if (heading !== null && !Number.isNaN(heading)) {
+      currentHeading = heading;
+      document.getElementById('compassNeedle').setAttribute('transform', `rotate(${-heading} 60 60)`);
+      document.getElementById('headingReadout').textContent = `${heading.toFixed(1)}°`;
+      if (document.getElementById('chkAutoSync').checked) bearingEl.value = heading.toFixed(1);
+    }
+  }
+
+  document.getElementById('btnStartCompass').addEventListener('click', async () => {
+    const st = document.getElementById('compassStatus');
+    if (typeof DeviceOrientationEvent?.requestPermission === 'function') {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res !== 'granted') { st.textContent = 'Izin kompas ditolak.'; return; }
+    }
+    window.addEventListener('deviceorientationabsolute', handleOrientation, true);
+    window.addEventListener('deviceorientation', handleOrientation, true);
+    st.textContent = 'Kompas aktif.';
+  });
+
+  document.getElementById('btnLockBearing').addEventListener('click', () => {
+    if (currentHeading !== null) {
+      bearingEl.value = currentHeading.toFixed(1);
+      document.getElementById('chkAutoSync').checked = false;
+    }
+  });
+
+  document.getElementById('btnRunOCR').addEventListener('click', async () => {
+    const file = document.getElementById('ocrFile').files[0];
+    if (!file) return;
+    const st = document.getElementById('ocrStatus');
+    st.textContent = 'Memproses OCR...';
+    const { data: { text } } = await Tesseract.recognize(file, 'eng');
+    const nums = text.match(/-?\d+\.\d+/g) || [];
+    if (nums.length >= 2) { obsLatEl.value = nums[0]; obsLonEl.value = nums[1]; updateObserverVisual(true); }
+    st.textContent = `OCR selesai: ${text.replace(/\s+/g, ' ').trim().slice(0, 100)}`;
+  });
+</script>
+</body>
+</html>
