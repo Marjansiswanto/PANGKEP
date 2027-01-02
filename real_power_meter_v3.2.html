@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Real Power Meter & Scope v3.2</title>
+<style>
+  :root {
+    --bg: #05080d; --panel: #0c131d; --border: #1d2d40; --text: #e2eefb;
+    --muted: #7890ab; --volt: #00e5ff; --curr: #ff9800; --pwr: #38e58d;
+    --chg: #4da6ff; --err: #ff4d6d; --eff: #ffd166; --warn: #ffb703;
+  }
+  * { box-sizing: border-box; font-family: system-ui, -apple-system, monospace; }
+  body { margin: 0; background: var(--bg); color: var(--text); padding: 10px; }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 8px; }
+  .header h1 { font-size: 0.94rem; margin: 0; color: var(--volt); }
+  .badge { font-size: 0.69rem; padding: 4px 8px; border-radius: 99px; background: #2d1219; color: var(--err); font-weight: 700; }
+  .badge.live { background: #103220; color: var(--pwr); }
+  .badge.chg { background: #102a46; color: var(--chg); }
+  .badge.lag { background: #4a2a06; color: var(--warn); border: 1px solid var(--warn); }
+  canvas { width: 100%; height: 210px; background: #03060a; border: 1px solid var(--border); border-radius: 8px; display: block; }
+  #fftCanvas { height: 96px; margin-top: 8px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 8px 0; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 8px 0; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 7px 6px; text-align: center; }
+  .card.warn-card { border-color: var(--warn); background: #1f1607; }
+  .card .lbl { font-size: 0.61rem; color: var(--muted); text-transform: uppercase; }
+  .card .val { font-size: 0.84rem; font-weight: 700; margin-top: 2px; }
+  .card .sub { font-size: 0.59rem; color: var(--muted); margin-top: 2px; }
+  .controls { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px; display: grid; gap: 8px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  button, select, input[type="text"], input[type="number"] {
+    background: #14202e; color: var(--text); border: 1px solid #293e56;
+    border-radius: 6px; padding: 6px 8px; font-size: 0.73rem;
+  }
+  button.active { background: #0b4c5f; border-color: var(--volt); color: #fff; }
+  button.pause { background: #5a1f2d; border-color: var(--err); }
+  label { font-size: 0.7rem; color: var(--muted); display: flex; align-items: center; gap: 4px; }
+  .errbox { font-size: 0.71rem; color: var(--err); min-height: 15px; }
+  .warnbox { font-size: 0.71rem; color: var(--warn); min-height: 15px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>REAL POWER METER v3.2 (LAG Δt)</h1>
+  <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end;">
+    <span id="lagBadge" class="badge">Δt: --</span>
+    <span id="dirBadge" class="badge">STATE: --</span>
+    <span id="statusBadge" class="badge">DISCONNECTED</span>
+  </div>
+</div>
+
+<canvas id="scopeCanvas"></canvas>
+<canvas id="fftCanvas"></canvas>
+
+<div class="grid4">
+  <div class="card"><div class="lbl">Tegangan Bat</div><div class="val" id="vNow" style="color:var(--volt)">--</div><div class="sub" id="vRange">Min/Max: --</div></div>
+  <div class="card"><div class="lbl">Arus Bat</div><div class="val" id="iNow" style="color:var(--curr)">--</div><div class="sub" id="iPeak">Peak: --</div></div>
+  <div class="card"><div class="lbl">Daya Bat</div><div class="val" id="pNow" style="color:var(--pwr)">--</div><div class="sub" id="pAvg">Avg: --</div></div>
+  <div class="card" id="dtCard"><div class="lbl">Delta Polling (Δt)</div><div class="val" id="dtNow">-- ms</div><div class="sub" id="lagStats">Lag: 0/0 (0%)</div></div>
+</div>
+
+<div class="grid3">
+  <div class="card"><div class="lbl">Discharge (Out)</div><div class="val" id="whOut" style="color:var(--curr)">0.0000 Wh</div><div class="sub" id="mahOut">0.00 mAh</div></div>
+  <div class="card"><div class="lbl">Charge (In Bat)</div><div class="val" id="whIn" style="color:var(--chg)">0.0000 Wh</div><div class="sub" id="mahIn">0.00 mAh</div></div>
+  <div class="card"><div class="lbl">Efisiensi Charger η</div><div class="val" id="effNow" style="color:var(--eff)">N/A</div><div class="sub" id="effMeta">Pin: N/A | Ein: 0.0000 Wh</div></div>
+</div>
+
+<div class="controls">
+  <div class="row">
+    <button id="btnRun" class="active">RUN</button>
+    <button id="btnReset">Reset Meter</button>
+    <button id="btnLoadDb">Muat SQLite</button>
+    <select id="pollMs">
+      <option value="250">Poll: 250ms</option>
+      <option value="500" selected>Poll: 500ms</option>
+      <option value="1000">Poll: 1000ms</option>
+    </select>
+    <button id="btnCsv">Ekspor CSV</button>
+  </div>
+  <div class="row">
+    <label>USB Meter Vin (V): <input type="number" id="usbV" step="0.01" placeholder="e.g. 9.0" style="width:76px;"></label>
+    <label>USB Meter Iin (mA): <input type="number" id="usbI" step="1" placeholder="e.g. 2000" style="width:82px;"></label>
+    <span id="dbInfo" style="font-size:0.68rem;color:var(--muted)">DB: --</span>
+  </div>
+  <div class="row">
+    <label><input type="checkbox" id="chkV" checked> V</label>
+    <label><input type="checkbox" id="chkI" checked> I</label>
+    <label><input type="checkbox" id="chkP" checked> P</label>
+    <label style="flex:1">Base URL: <input type="text" id="baseUrl" value="http://127.0.0.1:8081" style="flex:1;min-width:140px;"></label>
+  </div>
+  <div id="warnBox" class="warnbox"></div>
+  <div id="errBox" class="errbox"></div>
+</div>
+
+<script>
+const MAX_SAMPLES = 256;
+const ringBuffer = [];
+let running = true, timer = null, prevSample = null;
+let whDischarge = 0, whCharge = 0, whUsbIn = 0, mahDischarge = 0, mahCharge = 0;
+let vMinObs = Infinity, vMaxObs = -Infinity, iPeakAbs = 0, pSum = 0, pCount = 0;
+let dtCount = 0, lagCount = 0, lastDtMs = null, lastIsLag = false;
+
+const scopeCanvas = document.getElementById('scopeCanvas');
+const fftCanvas = document.getElementById('fftCanvas');
+const ctx = scopeCanvas.getContext('2d');
+const fctx = fftCanvas.getContext('2d');
+
+function resizeCanvases() {
+  const dpr = window.devicePixelRatio || 1;
+  [scopeCanvas, fftCanvas].forEach(c => {
+    const r = c.getBoundingClientRect();
+    c.width = Math.max(300, Math.floor(r.width * dpr));
+    c.height = Math.floor(r.height * dpr);
+  });
+  render();
+}
+window.addEventListener('resize', resizeCanvases);
+resizeCanvases();
+
+function getUsbMeter() {
+  const vRaw = document.getElementById('usbV').value.trim();
+  const iRaw = document.getElementById('usbI').value.trim();
+  const v = vRaw === '' ? null : Number(vRaw);
+  const i_mA = iRaw === '' ? null : Number(iRaw);
+  if (v === null || i_mA === null || !Number.isFinite(v) || !Number.isFinite(i_mA) || v <= 0) return null;
+  return { v, i_mA, p_w: (v * i_mA) / 1000 };
+}
+
+async function fetchBattery() {
+  const base = document.getElementById('baseUrl').value.trim().replace(/\/+$/, '');
+  const res = await fetch(`${base}/battery`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const d = await res.json();
+
+  let v = null, src = d.source_resolved || 'termux-battery-status';
+  if (typeof d.voltage === 'number' && !Number.isNaN(d.voltage)) {
+    v = d.voltage > 100 ? d.voltage / 1000 : d.voltage;
+  } else if (typeof d.sysfs_voltage_uV === 'number') {
+    v = d.sysfs_voltage_uV / 1e6;
+  }
+  if (v === null) throw new Error('Voltage nyata tidak tersedia');
+
+  let i_mA = null;
+  if (typeof d.current === 'number' && !Number.isNaN(d.current)) {
+    i_mA = Math.abs(d.current) > 10000 ? d.current / 1000 : d.current;
+  } else if (typeof d.sysfs_current_uA === 'number') {
+    i_mA = d.sysfs_current_uA / 1000;
+  }
+
+  const usb = getUsbMeter();
+  const p_bat = i_mA !== null ? (v * i_mA) / 1000 : null;
+  const status = String(d.status || 'UNKNOWN').toUpperCase();
+  const eff_inst = (usb && usb.p_w > 0 && p_bat !== null && status === 'CHARGING')
+    ? (Math.abs(p_bat) / usb.p_w) * 100 : null;
+
+  return {
+    t: typeof d.ts_ms === 'number' ? d.ts_ms : Date.now(),
+    v, i: i_mA, p: p_bat,
+    usb_v: usb ? usb.v : null, usb_i: usb ? usb.i_mA : null, usb_p: usb ? usb.p_w : null,
+    eff_inst,
+    temp: typeof d.temperature === 'number' ? d.temperature : null,
+    pct: typeof d.percentage === 'number' ? d.percentage : null,
+    status, src, db_logged: Boolean(d.db_logged),
+    dt_ms: null, is_lag: false
+  };
+}
+
+function accumulate(s) {
+  if (s.v < vMinObs) vMinObs = s.v;
+  if (s.v > vMaxObs) vMaxObs = s.v;
+  if (s.i !== null) iPeakAbs = Math.max(iPeakAbs, Math.abs(s.i));
+  if (s.p !== null) { pSum += Math.abs(s.p); pCount++; }
+
+  const targetPoll = Number(document.getElementById('pollMs').value) || 500;
+  if (prevSample && s.t > prevSample.t) {
+    const dtMs = s.t - prevSample.t;
+    s.dt_ms = dtMs;
+    lastDtMs = dtMs;
+    dtCount++;
+    const isLag = dtMs > targetPoll * 2;
+    s.is_lag = isLag;
+    lastIsLag = isLag;
+    if (isLag) lagCount++;
+
+    const dtHours = dtMs / 3600000;
+    if (dtHours > 0 && dtHours < (5 / 3600) && s.i !== null && prevSample.i !== null) {
+      const avgI = (Math.abs(prevSample.i) + Math.abs(s.i)) / 2;
+      const avgP = (Math.abs(prevSample.p) + Math.abs(s.p)) / 2;
+      if (s.status === 'CHARGING') { whCharge += avgP * dtHours; mahCharge += avgI * dtHours; }
+      else { whDischarge += avgP * dtHours; mahDischarge += avgI * dtHours; }
+    }
+    if (dtHours > 0 && dtHours < (5 / 3600) && s.usb_p !== null && prevSample.usb_p !== null && s.status === 'CHARGING') {
+      whUsbIn += ((prevSample.usb_p + s.usb_p) / 2) * dtHours;
+    }
+  }
+  prevSample = s;
+}
+
+function computeFFT(values, bins = 48) {
+  const N = values.length;
+  if (N < 8) return [];
+  const mean = values.reduce((a, b) => a + b, 0) / N;
+  const out = [];
+  for (let k = 1; k <= bins; k++) {
+    let re = 0, im = 0;
+    for (let n = 0; n < N; n++) {
+      const w = 0.54 - 0.46 * Math.cos((2 * Math.PI * n) / (N - 1));
+      const x = (values[n] - mean) * w;
+      const ang = (2 * Math.PI * k * n) / N;
+      re += x * Math.cos(ang); im -= x * Math.sin(ang);
+    }
+    out.push(Math.sqrt(re * re + im * im) / (N / 2));
+  }
+  return out;
+}
+
+function drawGrid(context, w, h, rows = 4, cols = 8) {
+  context.strokeStyle = '#182534'; context.lineWidth = 1; context.beginPath();
+  for (let r = 1; r < rows; r++) { const y = (h / rows) * r; context.moveTo(0, y); context.lineTo(w, y); }
+  for (let c = 1; c < cols; c++) { const x = (w / cols) * c; context.moveTo(x, 0); context.lineTo(x, h); }
+  context.stroke();
+}
+
+function render() {
+  const w = scopeCanvas.width, h = scopeCanvas.height;
+  ctx.clearRect(0, 0, w, h); drawGrid(ctx, w, h, 4, 8);
+
+  if (!ringBuffer.length) {
+    ctx.fillStyle = '#7890ab'; ctx.font = '13px monospace';
+    ctx.fillText('Menunggu data nyata dari /battery ...', 14, h / 2);
+    fctx.clearRect(0, 0, fftCanvas.width, fftCanvas.height); drawGrid(fctx, fftCanvas.width, fftCanvas.height, 2, 8);
+    return;
+  }
+
+  const vVals = ringBuffer.map(x => x.v);
+  const iVals = ringBuffer.filter(x => x.i !== null).map(x => Math.abs(x.i));
+  const pVals = ringBuffer.filter(x => x.p !== null).map(x => Math.abs(x.p));
+  const mapY = (val, min, max) => h - ((val - min) / Math.max(1e-6, max - min)) * h;
+  const stepX = w / Math.max(1, MAX_SAMPLES - 1);
+
+  // Penanda vertikal ringan di frame yang mengalami lag > 2x pollMs
+  ringBuffer.forEach((s, idx) => {
+    if (s.is_lag) {
+      ctx.fillStyle = 'rgba(255,183,3,0.14)';
+      ctx.fillRect(idx * stepX - 2, 0, 5, h);
+    }
+  });
+
+  function plot(fn, min, max, color, lw = 2) {
+    ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.beginPath();
+    let started = false;
+    ringBuffer.forEach((s, idx) => {
+      const val = fn(s);
+      if (val === null || val === undefined) return;
+      const x = idx * stepX, y = mapY(val, min, max);
+      if (!started) { ctx.moveTo(x, y); started = true; } else { ctx.lineTo(x, y); }
+    });
+    if (started) ctx.stroke();
+  }
+
+  if (document.getElementById('chkV').checked) plot(s => s.v, Math.min(...vVals) - 0.03, Math.max(...vVals) + 0.03, '#00e5ff', 2.2);
+  if (document.getElementById('chkI').checked && iVals.length) plot(s => s.i !== null ? Math.abs(s.i) : null, 0, Math.max(...iVals) * 1.15 + 10, '#ff9800', 2);
+  if (document.getElementById('chkP').checked && pVals.length) plot(s => s.p !== null ? Math.abs(s.p) : null, 0, Math.max(...pVals) * 1.15 + 0.2, '#38e58d', 1.8);
+
+  const last = ringBuffer[ringBuffer.length - 1];
+  const targetPoll = Number(document.getElementById('pollMs').value) || 500;
+  document.getElementById('vNow').textContent = `${last.v.toFixed(3)} V`;
+  document.getElementById('vRange').textContent = `${vMinObs.toFixed(2)}–${vMaxObs.toFixed(2)} V`;
+  document.getElementById('iNow').textContent = last.i !== null ? `${Math.abs(last.i).toFixed(1)} mA` : 'N/A';
+  document.getElementById('iPeak').textContent = iVals.length ? `Peak: ${iPeakAbs.toFixed(0)} mA` : 'Peak: N/A';
+  document.getElementById('pNow').textContent = last.p !== null ? `${Math.abs(last.p).toFixed(3)} W` : 'N/A';
+  document.getElementById('pAvg').textContent = pCount ? `Avg: ${(pSum / pCount).toFixed(2)} W` : 'Avg: N/A';
+
+  const lagPct = dtCount ? ((lagCount / dtCount) * 100).toFixed(1) : '0.0';
+  document.getElementById('dtNow').textContent = lastDtMs !== null ? `${lastDtMs} ms` : '-- ms';
+  document.getElementById('lagStats').textContent = `Lag: ${lagCount}/${dtCount} (${lagPct}%)`;
+
+  const lagBadge = document.getElementById('lagBadge');
+  const dtCard = document.getElementById('dtCard');
+  const warnBox = document.getElementById('warnBox');
+  if (lastDtMs !== null) {
+    lagBadge.textContent = `Δt: ${lastDtMs}ms`;
+    if (lastIsLag) {
+      lagBadge.className = 'badge lag';
+      dtCard.classList.add('warn-card');
+      warnBox.textContent = `Peringatan Lag: Δt ${lastDtMs} ms melebihi 2× target poll (${targetPoll * 2} ms).`;
+    } else {
+      lagBadge.className = 'badge live';
+      dtCard.classList.remove('warn-card');
+      warnBox.textContent = '';
+    }
+  }
+
+  document.getElementById('whOut').textContent = `${whDischarge.toFixed(4)} Wh`;
+  document.getElementById('mahOut').textContent = `${mahDischarge.toFixed(2)} mAh`;
+  document.getElementById('whIn').textContent = `${whCharge.toFixed(4)} Wh`;
+  document.getElementById('mahIn').textContent = `${mahCharge.toFixed(2)} mAh`;
+
+  const effCum = whUsbIn > 0 ? (whCharge / whUsbIn) * 100 : null;
+  document.getElementById('effNow').textContent = last.eff_inst !== null ? `${last.eff_inst.toFixed(1)}%` : (effCum !== null ? `${effCum.toFixed(1)}% (cum)` : 'N/A');
+  document.getElementById('effMeta').textContent = `Pin: ${last.usb_p !== null ? last.usb_p.toFixed(2)+'W' : 'N/A'} | Ein: ${whUsbIn.toFixed(4)} Wh`;
+  document.getElementById('dbInfo').textContent = `DB: ${last.db_logged ? 'SQLite OK' : 'history'} | ${last.src}`;
+
+  document.getElementById('dirBadge').textContent = last.status;
+  document.getElementById('dirBadge').className = 'badge ' + (last.status === 'CHARGING' ? 'chg' : 'live');
+
+  const fw = fftCanvas.width, fh = fftCanvas.height;
+  fctx.clearRect(0, 0, fw, fh); drawGrid(fctx, fw, fh, 2, 8);
+  const series = iVals.length >= 8 ? iVals : vVals;
+  const mags = computeFFT(series, 48);
+  if (mags.length) {
+    const maxM = Math.max(1e-6, ...mags);
+    const bw = fw / mags.length;
+    fctx.fillStyle = iVals.length >= 8 ? 'rgba(255,152,0,0.8)' : 'rgba(0,229,255,0.8)';
+    mags.forEach((m, idx) => { const bh = (m / maxM) * (fh - 16); fctx.fillRect(idx * bw + 1, fh - bh, Math.max(2, bw - 2), bh); });
+  }
+  fctx.fillStyle = '#7890ab'; fctx.font = '12px monospace';
+  fctx.fillText(iVals.length >= 8 ? 'FFT Arus Nyata (mA)' : 'FFT Tegangan Nyata (V)', 8, 14);
+}
+
+async function tick() {
+  if (!running) return;
+  try {
+    const s = await fetchBattery();
+    accumulate(s);
+    ringBuffer.push(s);
+    if (ringBuffer.length > MAX_SAMPLES) ringBuffer.shift();
+    document.getElementById('statusBadge').textContent = 'LIVE REAL DATA';
+    document.getElementById('statusBadge').classList.add('live');
+    document.getElementById('errBox').textContent = '';
+    render();
+  } catch (e) {
+    document.getElementById('statusBadge').textContent = 'NO REAL DATA';
+    document.getElementById('statusBadge').classList.remove('live');
+    document.getElementById('errBox').textContent = `Gagal membaca sensor nyata: ${e.message}`;
+  }
+}
+
+document.getElementById('btnRun').addEventListener('click', (e) => {
+  running = !running;
+  e.target.textContent = running ? 'RUN' : 'HOLD';
+  e.target.classList.toggle('active', running);
+  e.target.classList.toggle('pause', !running);
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  ringBuffer.length = 0; prevSample = null;
+  whDischarge = whCharge = whUsbIn = mahDischarge = mahCharge = 0;
+  vMinObs = Infinity; vMaxObs = -Infinity; iPeakAbs = pSum = pCount = 0;
+  dtCount = lagCount = 0; lastDtMs = null; lastIsLag = false;
+  document.getElementById('warnBox').textContent = '';
+  render();
+});
+
+document.getElementById('btnLoadDb').addEventListener('click', async () => {
+  try {
+    const base = document.getElementById('baseUrl').value.trim().replace(/\/+$/, '');
+    const res = await fetch(`${base}/history?limit=256`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    ringBuffer.length = 0; prevSample = null;
+    whDischarge = whCharge = whUsbIn = mahDischarge = mahCharge = 0;
+    vMinObs = Infinity; vMaxObs = -Infinity; iPeakAbs = pSum = pCount = 0;
+    dtCount = lagCount = 0; lastDtMs = null; lastIsLag = false;
+    for (const r of (data.rows || [])) {
+      const s = {
+        t: r.ts_ms, v: r.voltage_v, i: r.current_ma, p: r.power_w,
+        usb_v: null, usb_i: null, usb_p: null, eff_inst: null,
+        temp: r.temp_c, pct: r.percentage, status: r.status || 'UNKNOWN',
+        src: r.source || 'sqlite', db_logged: true, dt_ms: null, is_lag: false
+      };
+      if (typeof s.v === 'number') { accumulate(s); ringBuffer.push(s); }
+    }
+    render();
+    document.getElementById('errBox').textContent = '';
+  } catch (e) {
+    document.getElementById('errBox').textContent = `Gagal memuat SQLite: ${e.message}`;
+  }
+});
+
+document.getElementById('pollMs').addEventListener('change', () => {
+  if (timer) clearInterval(timer);
+  timer = setInterval(tick, Number(document.getElementById('pollMs').value));
+});
+
+document.getElementById('btnCsv').addEventListener('click', () => {
+  if (!ringBuffer.length) return;
+  const header = 'ts_ms,dt_ms,is_lag,voltage_V,current_mA,power_W,usb_V,usb_mA,usb_W,eff_pct,wh_out,wh_in,wh_usb_in,temp_C,pct,status,source\n';
+  const rows = ringBuffer.map(s =>
+    `${s.t},${s.dt_ms ?? ''},${s.is_lag ? 1 : 0},${s.v},${s.i ?? ''},${s.p ?? ''},${s.usb_v ?? ''},${s.usb_i ?? ''},${s.usb_p ?? ''},${s.eff_inst ?? ''},${whDischarge.toFixed(6)},${whCharge.toFixed(6)},${whUsbIn.toFixed(6)},${s.temp ?? ''},${s.pct ?? ''},${s.status},${s.src}`
+  ).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([header + rows], { type: 'text/csv' }));
+  a.download = `real_power_meter_v32_${Date.now()}.csv`;
+  a.click();
+});
+
+timer = setInterval(tick, Number(document.getElementById('pollMs').value));
+tick();
+</script>
+</body>
+</html>
